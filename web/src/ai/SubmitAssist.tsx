@@ -12,11 +12,17 @@ export interface IdeaFields {
   benefit: string;
 }
 type FieldName = keyof IdeaFields;
+type OptionKind = 'process' | 'tool' | 'organisation' | 'omit' | 'buy' | 'other';
+interface CoachOption { kind: OptionKind; text: string; safe: boolean }
 interface Message {
   role: 'coach' | 'user';
   text: string;
   asks?: FieldName | null;
+  obvious?: string | null;
+  options?: CoachOption[];
 }
+
+const KIND_LABEL = labelMap('submitAssist.kind', ['process', 'tool', 'organisation', 'omit', 'buy', 'other'] as const);
 
 const FIELD_LABEL = labelMap('submitAssist.field', ['title', 'problem', 'solution', 'benefit'] as const);
 
@@ -35,9 +41,9 @@ export function Coach({ fields, confidential, onFields, onTranscript, onClose }:
   const logRef = useRef<HTMLOListElement>(null);
 
   const ask = async (msgs: Message[]) => {
-    const res = await run(() => api.post<{ reply: string; asks: FieldName | null; fields: Record<FieldName, string | null>; done: boolean; boundary: { label: string }[] }>('/api/ai/coach', { messages: msgs, fields, confidential }));
+    const res = await run(() => api.post<{ reply: string; asks: FieldName | null; obvious?: string | null; options?: CoachOption[]; fields: Record<FieldName, string | null>; done: boolean; boundary: { label: string }[] }>('/api/ai/coach', { messages: msgs.map(({ role, text, asks }) => ({ role, text, asks })), fields, confidential }));
     if (!res) return;
-    const next = [...msgs, { role: 'coach' as const, text: res.reply, asks: res.asks }];
+    const next = [...msgs, { role: 'coach' as const, text: res.reply, asks: res.asks, obvious: res.obvious ?? null, options: res.options ?? [] }];
     setMessages(next);
     setBoundary(res.boundary ?? []);
     const changed = Object.fromEntries(Object.entries(res.fields).filter(([, v]) => v)) as Partial<IdeaFields>;
@@ -75,6 +81,17 @@ export function Coach({ fields, confidential, onFields, onTranscript, onClose }:
           <li key={i} className={m.role}>
             <span className="sr-only">{m.role === 'coach' ? t('submitAssist.speakerCoach') : t('submitAssist.speakerYou')}</span>
             {m.text}
+            {m.role === 'coach' && m.options && m.options.length > 0 && (
+              <div className="small">
+                {m.obvious && <p>{t('submitAssist.obvious', { text: m.obvious })}</p>}
+                <p className="muted">{t('submitAssist.options')}</p>
+                <ul>
+                  {m.options.map((o, n) => (
+                    <li key={n}>{KIND_LABEL[o.kind]}{o.safe ? ` (${t('submitAssist.safe')})` : ''}: {o.text}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {m.role === 'coach' && m.asks && <span className="small muted">{t('submitAssist.forField', { field: FIELD_LABEL[m.asks] })}</span>}
           </li>
         ))}

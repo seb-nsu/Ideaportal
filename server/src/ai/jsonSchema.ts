@@ -12,6 +12,8 @@ export function strictJsonSchema(schema: z.ZodType): Record<string, unknown> {
       n.additionalProperties = false;
       n.required = Object.keys(n.properties as object);
     }
+    // Defaults only help zod read lenient providers; the model always sends every field.
+    if ('default' in n && n.type) delete n.default;
     // Providers support only a subset of JSON schema; ranges are checked by zod afterwards.
     for (const key of ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern']) {
       if (key in n && typeof n[key] !== 'object') delete n[key];

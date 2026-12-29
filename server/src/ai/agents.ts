@@ -372,9 +372,14 @@ ${fence('kommentare', comments.map((c) => `#${c.n}: ${c.body}`).join('\n'))}`,
 // ---------------------------------------------------------------- coach (R2-16)
 
 const FIELDS = ['title', 'problem', 'solution', 'benefit'] as const;
+// Kinds of solution paths: alternatives of the coach must differ in kind, not only in detail.
+export const COACH_OPTION_KINDS = ['process', 'tool', 'organisation', 'omit', 'buy', 'other'] as const;
 export const coachSchema = z.object({
   reply: z.string().min(1).max(1000),
   asks: z.enum(FIELDS).nullable(),
+  // The solution most people would choose first; the coach names it and then asks what is different here.
+  obvious: z.string().max(300).nullable().default(null),
+  options: z.array(z.object({ kind: z.enum(COACH_OPTION_KINDS), text: z.string().min(1).max(300), safe: z.boolean() })).max(3).default([]),
   fields: z.object({ title: z.string().max(140).nullable(), problem: z.string().max(5000).nullable(), solution: z.string().max(5000).nullable(), benefit: z.string().max(3000).nullable() }),
   done: z.boolean(),
 });
@@ -402,6 +407,9 @@ export function coachCall(messages: CoachMessage[], current: Record<(typeof FIEL
     tools: [],
     schema: coachSchema,
     prompt: `Du bist ein freundlicher Ideen-Coach. Hilf im Dialog, eine Idee zu beschreiben. Frage nach Ursache des Problems, Betroffenen und Nutzen. Stelle immer nur eine Frage (in "reply") und setze "asks" auf das Feld, zu dem du fragst.
+Damit die Idee nicht austauschbar wird: Sobald das Problem beschrieben ist, nenne zuerst die naheliegende Lösung, die die meisten wählen würden, in einem Satz (in "obvious" und am Anfang von "reply"). Frage dann, was an diesem Fall anders ist als im üblichen Fall, etwa Ursache, Betroffene oder Einschränkungen.
+Schlage in "options" zwei bis drei Lösungswege vor, die sich in der Art unterscheiden ("kind": process = Ablauf ändern, tool = Werkzeug, organisation = Zuständigkeit oder Rolle, omit = weglassen oder vereinfachen, buy = fertige Lösung oder Dienstleister, other), nicht nur im Detail; jede Art höchstens einmal. Markiere genau einen als "safe": den Weg mit dem geringsten Risiko, und beginne seinen Text mit "Sichere Variante:". Solange das Problem fehlt, ist "obvious" null und "options" leer.
+"obvious" und "options" sind Anregungen und gehören nie in "fields".
 Fülle "fields" mit Vorschlägen für Titel, Problem, Idee und Nutzen, nur aus dem, was die Person gesagt hat; formuliere knapp, erfinde nichts. Felder ohne Informationen sind null. Setze "done" auf true, wenn Problem, Idee und Nutzen beschrieben sind.
 Duzen, kurze Sätze.
 
@@ -422,9 +430,10 @@ ${fence('dialog', messages.map((m) => `${m.role === 'coach' ? 'Coach' : 'Person'
       }
       const next = (['problem', 'solution', 'benefit'] as const).find((f) => !fields[f] || fields[f]!.length < 15) ?? null;
       if (!next) {
-        return { reply: T(l, 'aiout.coach.done'), asks: null, fields, done: true };
+        return { reply: T(l, 'aiout.coach.done'), asks: null, obvious: null, options: [], fields, done: true };
       }
-      return { reply: T(l, COACH_QUESTIONS[next]), asks: next, fields, done: false };
+      // The rule-based coach knows no solutions; it never invents an obvious one or alternatives.
+      return { reply: T(l, COACH_QUESTIONS[next]), asks: next, obvious: null, options: [], fields, done: false };
     },
   };
 }
