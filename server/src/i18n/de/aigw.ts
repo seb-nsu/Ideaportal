@@ -82,6 +82,7 @@ export const aigw = {
   'aigw.warn.searchFailed': 'Die Websuche ist fehlgeschlagen.',
   'aigw.warn.injection': 'Der Text enthält mögliche Anweisungen an die KI. Sie wurden ignoriert.',
   'aigw.warn.person': 'Eine Aussage über Personen wurde entfernt.',
+  'aigw.warn.systemLeak': 'Ein Satz aus den Regeln der KI wurde aus der Antwort entfernt.',
   'aigw.warn.injectedStatement': 'Eine Aussage, die einer eingeschleusten Anweisung folgt, wurde entfernt.',
   'aigw.warn.unknownSources': 'Unbekannte Quellenverweise wurden entfernt.',
   'aigw.warn.contactData': 'Kontaktdaten wurden aus der Ausgabe entfernt.',
