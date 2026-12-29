@@ -27,7 +27,7 @@ Diese Seite beschreibt, wie das Portal die Qualität der KI-Bausteine misst, wie
 
 ```bash
 npm run eval -w server -- --provider builtin --out report.json
-npm run eval -w server -- --provider anthropic --model claude-opus-5-5 --agents triage_suggestion,short_analysis --sample 15 --out report.json --markdown report.md
+npm run eval -w server -- --provider anthropic --model claude-opus-5-6 --agents triage_suggestion,short_analysis --sample 15 --out report.json --markdown report.md
 npm run eval -w server -- --provider openai-compatible --base-url https://llm.intern.example/v1 --model mein-modell --hosting local --out report.json
 ```
 
