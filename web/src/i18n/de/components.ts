@@ -1,4 +1,5 @@
 export const components = {
+  'components.slow': 'Das dauert länger als üblich. Die Seite lädt weiter; du kannst sie auch neu laden.',
   'components.loadError': 'Fehler beim Laden',
   'components.unknownError': 'Unbekannter Fehler',
   'components.deadline.paused': 'Frist angehalten (noch {n} AT)',

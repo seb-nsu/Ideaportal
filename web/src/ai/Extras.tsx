@@ -180,10 +180,12 @@ function Readiness({ r }: { r: NonNullable<BriefItem['readiness']> }) {
 
 /** One page per idea for the committee, plus counterarguments; the committee decides. */
 export function MeetingBrief({ meetingId, canCreate }: { meetingId: string; canCreate: boolean }) {
-  const { data, reload } = useLoad<BriefItem[]>(`/api/meetings/${meetingId}/ai/brief`);
+  const { data, error: loadError, reload } = useLoad<BriefItem[]>(`/api/meetings/${meetingId}/ai/brief`);
   const [errors, setErrors] = useState<string[]>([]);
   const { busy, error, run } = useAction();
   const track = useReadingTime(meetingId);
+  // A failed load is shown, not hidden (state coverage): the committee would otherwise miss the brief.
+  if (loadError && !data) return <section className="card" aria-label={t('aiExtras.brief.title')}><ErrorBox error={loadError} /></section>;
   if (!data || data.length === 0) return null;
   const any = data.some((d) => d.brief);
   const create = async () => {

@@ -46,7 +46,9 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); }
+body { margin: 0; background: var(--bg); overflow-wrap: break-word; }
+/* Field errors only after the person left the field or sent the form (:user-invalid), never while typing. */
+input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 h1, h2, h3 { line-height: 1.25; margin: 0 0 0.6em; }
 h1 { font-size: 1.6rem; }
 h2 { font-size: 1.2rem; }

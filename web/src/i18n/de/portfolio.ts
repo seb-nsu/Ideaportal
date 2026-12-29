@@ -6,6 +6,7 @@ export const portfolio = {
   'portfolio.topic': 'Themenfeld',
   'portfolio.totalPlan': 'Summe Plan-Nutzen',
   'portfolio.actual': 'Ist-Nutzen',
+  'portfolio.empty': 'Für diese Auswahl gibt es keine Ideen. Ändere den Filter oder wähle „alle“.',
   'portfolio.note': 'Ist-Nutzen zählt abgeschlossene Umsetzungen mit Einsparung oder Umsatz in Euro. Ideen ohne Horizont erscheinen nur ohne Horizont-Filter.',
   'portfolio.plan': 'Plan {value}',
   'portfolio.actualShort': 'Ist {value}',

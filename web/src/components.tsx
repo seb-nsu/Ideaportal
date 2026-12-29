@@ -118,8 +118,32 @@ export function ErrorBox({ error }: { error: { message: string } | string | null
   );
 }
 
+/** Milliseconds after which a running request gets the "takes longer" notice (state coverage, review 12/2026). */
+export const SLOW_AFTER_MS = 15_000;
+
+/** True once `active` has lasted SLOW_AFTER_MS; resets when it ends. */
+export function useSlow(active: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [active]);
+  return slow;
+}
+
 export function Loading() {
-  return <p className="muted" aria-live="polite">{t('common.loading')}</p>;
+  const slow = useSlow(true);
+  // The live region exists from the start, so the later notice is announced.
+  return (
+    <p className="muted" role="status" aria-live="polite">
+      {t('common.loading')}
+      {slow && <> {t('components.slow')}</>}
+    </p>
+  );
 }
 
 export function StatusBadge({ status }: { status: string }) {
