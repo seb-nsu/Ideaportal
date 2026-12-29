@@ -18,7 +18,7 @@ Stand: 13.10.2026, Version 0.4.0. Dieses Dokument beschreibt, wie Code geprüft,
 | Bibliothekstests | `ratelimit`, `pdf`, `importer`, `attachments`, `boundary` | `server/test/lib-units.test.ts` |
 | CI | Statische Prüfungen, Secret-Scan, Tests, Image, Trivy, SBOM, Smoke-, Browser- und Lasttest | `.github/workflows/ci.yml` |
 | CodeQL | Statische Codeanalyse, wöchentlich, bei Push auf `main` und bei Pull Requests mit Änderungen an Code oder Abhängigkeiten | `.github/workflows/codeql.yml` |
-| Abhängigkeiten | Dependabot, npm wöchentlich, GitHub Actions und Docker monatlich, Minor und Patch gebündelt | `.github/dependabot.yml` |
+| Abhängigkeiten | Dependabot, npm, GitHub Actions und Docker monatlich, Minor und Patch gebündelt | `.github/dependabot.yml` |
 | Release | Tag `v*.*.*` → Image in ghcr.io, Signatur, SBOM, GitHub-Release | `.github/workflows/release.yml` |
 | Version | `GET /api/version` mit Version und Commit | `server/src/lib/version.ts`, `Dockerfile` |
 | Deploy | Render deployt erst nach grüner CI | `render.yaml` (`autoDeployTrigger: checksPass`) |
@@ -135,7 +135,7 @@ Migrationen laufen nur vorwärts. Es gibt keine Down-Migrationen, weil sie selte
 
 ## Lieferkette
 
-- **Dependabot** (`.github/dependabot.yml`): npm (Wurzel, `server/`, `web/`, `e2e/`) jeden Montag, GitHub Actions und Docker einmal im Monat. Sicherheitsupdates kommen unabhängig davon sofort. Minor und Patch kommen gebündelt in einem Pull Request, Major-Updates einzeln. Node.js-Major im Docker-Image bewusst ausgenommen.
+- **Dependabot** (`.github/dependabot.yml`): npm (Wurzel, `server/`, `web/`, `e2e/`), GitHub Actions und Docker einmal im Monat. Sicherheitsupdates kommen unabhängig davon sofort. Minor und Patch kommen gebündelt in einem Pull Request, Major-Updates einzeln. Node.js-Major im Docker-Image bewusst ausgenommen.
 - **CodeQL** (`.github/workflows/codeql.yml`): `javascript-typescript`, Abfragen `security-extended`, bei Push auf `main`, montags und bei Pull Requests auf `main`, die `server/`, `web/`, `package.json` oder `package-lock.json` ändern. Reine Doku-Änderungen lösen CodeQL nicht aus.
 - **SBOM**: CycloneDX-JSON des Images (Syft über `anchore/sbom-action`); in der CI als Artefakt, beim Release als Datei am GitHub-Release und als signierte Attestierung am Image.
 - **Signatur**: cosign keyless (Sigstore, OIDC von GitHub Actions). Prüfen:

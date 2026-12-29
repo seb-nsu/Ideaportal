@@ -1,4 +1,4 @@
-# Dependency updates (docs/enterprise/qualitaet-und-lieferkette.md): npm weekly, GitHub Actions
+# Dependency updates (docs/enterprise/qualitaet-und-lieferkette.md): npm, GitHub Actions
 # and Docker monthly (fewer CI runs; security updates still come right away), minor and patch
 # updates grouped into one pull request per ecosystem and directory; major updates come one by one.
 version: 2
@@ -10,8 +10,7 @@ updates:
       - /server
       - /web
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: '05:00'
       timezone: Europe/Berlin
     open-pull-requests-limit: 10
@@ -30,8 +29,7 @@ updates:
   - package-ecosystem: npm
     directory: /e2e
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: '05:00'
       timezone: Europe/Berlin
     labels: [dependencies]
