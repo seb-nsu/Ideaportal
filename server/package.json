@@ -18,6 +18,7 @@
     "test": "vitest run",
     "eval": "tsx src/ai/eval-cli.ts",
     "measure:prefix": "tsx src/ai/prefix-cli.ts",
+    "check:prices": "tsx src/ai/pricecheck-cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:coverage": "vitest run --coverage"
   },

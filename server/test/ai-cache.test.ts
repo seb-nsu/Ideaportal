@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { costEur, type ResolvedModel } from '../src/ai/gateway.js';
 import { cacheWorthwhile, MIN_CACHE_TOKENS, splitPrompt } from '../src/ai/promptCache.js';
+import { checkPrices, referenceFor } from '../src/ai/priceCheck.js';
 import { FALLBACK_MODELS } from '../src/ai/providers.js';
+import { REFERENCE_PRICES } from '../src/ai/referencePrices.js';
 import { BUILTIN, defaultAiSettings, providerTemplates } from '../src/ai/settings.js';
 
 // Models, prices and prompt caching (cost review 12/2026). No model is called.
@@ -52,5 +54,41 @@ describe('stable prefix', () => {
     expect(cacheWorthwhile({ agent: 'short_analysis', system, prompt, evaluation: true })).toBe(true);
     expect(cacheWorthwhile({ agent: 'import_cleanup', system: 'kurz', prompt: 'kurz <untrusted_input id="a">x</untrusted_input>' })).toBe(false);
     expect(cacheWorthwhile({ agent: 'import_cleanup', system, prompt, images: [{}] })).toBe(false);
+  });
+});
+
+describe('price check against the reference list', () => {
+  const today = REFERENCE_PRICES.source.fetchedAt;
+
+  it('finds no deviation for the default prices (a changed reference fails here, a person decides)', () => {
+    const r = checkPrices(defaultAiSettings, today);
+    expect(r.deviations).toEqual([]);
+    expect(r.stale).toBe(false);
+    expect(r.source.commit).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it('reports a deviation and does not change the prices', () => {
+    const ai = structuredClone(defaultAiSettings);
+    ai.prices = ai.prices.map((p) => (p.model === 'claude-opus-5-6' ? { ...p, inputPerMTok: 5 } : p));
+    const before = JSON.stringify(ai.prices);
+    const r = checkPrices(ai, today);
+    expect(r.deviations).toEqual([{ model: 'claude-opus-5-6', field: 'inputPerMTok', ours: 5, reference: 4 }]);
+    expect(JSON.stringify(ai.prices)).toBe(before);
+  });
+
+  it('names models without a price, unknown models and a stale list', () => {
+    const ai = structuredClone(defaultAiSettings);
+    ai.providers = [...ai.providers, anthropic];
+    ai.models = { ...ai.models, deep: { provider: 'anthropic', model: 'claude-opus-9' } };
+    ai.prices = [...ai.prices, { model: 'eigenes-modell', inputPerMTok: 1, outputPerMTok: 1 }];
+    const r = checkPrices(ai, '2030-01-01');
+    expect(r.withoutPrice).toEqual(['claude-opus-9']);
+    expect(r.unknown).toEqual(['eigenes-modell']);
+    expect(r.stale).toBe(true);
+  });
+
+  it('matches provider prefixes with the pattern of the list', () => {
+    expect(referenceFor('anthropic/claude-sonnet-5-6')?.model).toBe('claude-sonnet-5-6');
+    expect(referenceFor('nicht-gelistet')).toBeNull();
   });
 });
