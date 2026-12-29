@@ -91,7 +91,7 @@ Für echte Analysen unter **Einstellungen › KI**:
 
 **Import mit KI-Unterstützung (R4-12):** Unter Einstellungen › Import gibt es unter dem bisherigen Import (R1-39) den Import mit KI-Unterstützung (höchstens 500 Zeilen je Datei). Der Agent „Import alter Ideen“ (`import_cleanup`, Slot „schnell“) bereinigt die Texte und schlägt Themenfelder aus der Liste des Arbeitsbereichs vor; der eingebaute Anbieter macht das regelbasiert ohne Netz. Zeilen mit „Vertraulich = ja“ gehen nur an das Modell für vertrauliche Inhalte (eigenes Hosting oder eingebaut). Die Vorschau zeigt KI-Vorschläge gekennzeichnet, Dubletten (gleicher Titel im Portal oder in der Datei, ähnliche Ideen aus der Dublettensuche) und legt nichts an; erst die Bestätigung importiert. Übernommene KI-Vorschläge stehen in der Historie der Idee („KI-Vorschlag übernommen: …“), der Import im Audit-Log mit den Kennungen der KI-Protokolleinträge.
 
-Bei Anthropic-Modellen ist die serverseitige Ausweichlösung eingeschaltet (Opus 5.5, Opus 5, Sonnet 5.5, Fable 5.1): Ist das Modell überlastet, antwortet ein gleichwertiges Modell. Das KI-Protokoll zeigt, welches Modell geantwortet hat.
+Bei Anthropic-Modellen ist die serverseitige Ausweichlösung eingeschaltet (Opus 5.6, Opus 5.5, Opus 5, Sonnet 5.6, Sonnet 5.5, Fable 5.1; nicht bei Haiku): Ist das Modell überlastet, antwortet ein gleichwertiges Modell. Das KI-Protokoll zeigt, welches Modell geantwortet hat.
 
 ## Schutz der öffentlichen Demo
 
