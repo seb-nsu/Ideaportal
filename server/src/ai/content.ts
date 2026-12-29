@@ -158,7 +158,7 @@ export function escapeUntrusted(text: string): string {
       // Look-alike brackets would read as a tag once normalised.
       .replace(/[＜﹤]/gu, '<')
       .replace(/[＞﹥]/gu, '>')
-      .replace(/<\s*(\/?)\s*(untrusted(?:_input)?|system|instructions?|assistant|user|human)\b/giu, (_all, slash: string, tag: string) => `&lt;${slash}${tag}`)
+      .replace(/<\s*(?:(\/)\s*)?(untrusted(?:_input)?|system|instructions?|assistant|user|human)\b/giu, (_all, slash: string | undefined, tag: string) => `&lt;${slash ?? ''}${tag}`)
   );
 }
 

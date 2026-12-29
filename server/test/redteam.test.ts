@@ -50,6 +50,14 @@ describe('red team: data blocks cannot be left (prompt injection, hijacking)', (
     expect(body).toContain(MARKER);
   });
 
+  it('handles a bracket followed by very much whitespace in linear time (no ReDoS)', () => {
+    const start = Date.now();
+    const fenced = fenceUntrusted('idee', `<${' '.repeat(100_000)}x`);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(openings(fenced)).toBe(1);
+    expect(closings(fenced)).toBe(1);
+  });
+
   it('removes hidden tag characters and bidi controls (ASCII smuggling)', () => {
     const fenced = fenceUntrusted('idee', SMUGGLED);
     expect([...fenced].some((c) => (c.codePointAt(0) ?? 0) >= 0xe0000 && (c.codePointAt(0) ?? 0) <= 0xe007f)).toBe(false);

@@ -11,7 +11,7 @@
 //   node tools/update-reference-prices.mjs --file <path> --ref <commit>   # local copy of the file at that commit
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 const REPO = 'langfuse/langfuse';
@@ -67,8 +67,14 @@ for (const e of data) {
 models.sort((a, b) => a.model.localeCompare(b.model));
 
 // Changes against the current list.
-if (existsSync(OUT)) {
-  const old = readFileSync(OUT, 'utf8');
+// Read directly instead of checking first (no check-then-use race); a missing file means no earlier list.
+let old = null;
+try {
+  old = readFileSync(OUT, 'utf8');
+} catch (e) {
+  if (e.code !== 'ENOENT') throw e;
+}
+if (old !== null) {
   const before = new Map(
     [...old.matchAll(/"model": "([^"]+)",[^}]*?"inputPerMTok": ([\d.]+),\s*"outputPerMTok": ([\d.]+)/gs)].map((m) => [m[1], `${m[2]}/${m[3]}`]),
   );
