@@ -5,6 +5,7 @@ import { defaultSettings, type Settings } from '../lib/settings.js';
 import { AiError, costEur, sameModel, strictJsonSchema, systemFor, type AgentCall, type AgentRun } from './gateway.js';
 import { agentsToEvaluate, runSuites, type Exec } from './evalCore.js';
 import { casesOf, compareRuns, metricsOf, reportJson, reportMarkdown, type RunData } from './evalReport.js';
+import { cacheWorthwhile } from './promptCache.js';
 import { allPromptVersions } from './promptVersion.js';
 import { createProvider, platformKey, ProviderError } from './providers.js';
 import { AGENT_DEFAULTS, AGENTS, BUILTIN, DEFAULT_EVALS, defaultAiSettings, type AgentName, type AiSettings, type ProviderConfig } from './settings.js';
@@ -14,7 +15,7 @@ import { loadTestSet } from './testset.js';
 // workspace database and exits with 1 when an agent misses its minimum score.
 //
 //   npm run eval -w server -- --provider builtin --out report.json
-//   ANTHROPIC_API_KEY=… npm run eval -w server -- --provider anthropic --model claude-opus-5-5 --agents short_analysis,triage_suggestion
+//   ANTHROPIC_API_KEY=… npm run eval -w server -- --provider anthropic --model claude-opus-5-6 --agents short_analysis,triage_suggestion
 //   OPENAI_COMPATIBLE_API_KEY=… npm run eval -w server -- --provider openai-compatible --base-url https://api.mistral.ai/v1 --model mistral-large-latest
 //
 // Options: --sample <n> cases per expensive agent (default 15), --concurrency <n> (default 4 for
@@ -148,6 +149,9 @@ export function directExec(ai: AiSettings): Exec {
     let prompt = call.prompt;
     let input = 0;
     let output = 0;
+    const cacheTokens = { read: 0, write: 0 };
+    // Evaluation runs send the same prefix case after case: the stable prefix is cached (promptCache.ts).
+    const cache = ai.promptCache.enabled && provider.kind === 'anthropic' && cacheWorthwhile({ ...call, system, evaluation: true });
     try {
       for (let attempt = 1; ; attempt++) {
         const res = await client.generate({
@@ -159,9 +163,12 @@ export function directExec(ai: AiSettings): Exec {
           images: call.images,
           deep: AGENT_DEFAULTS[call.agent].slot === 'deep',
           allowFallback: ai.fallback.serverSide,
+          cache,
         });
         input += res.inputTokens;
         output += res.outputTokens;
+        cacheTokens.read += res.cacheReadTokens ?? 0;
+        cacheTokens.write += res.cacheWriteTokens ?? 0;
         if (res.refused) throw new AiError(m('aigw.err.refused'), 'AI_REFUSED');
         const parsed = call.schema.safeParse(res.json);
         const unchecked = res.servedBy && !sameModel(model, res.servedBy) ? res.servedBy : null;
@@ -170,7 +177,7 @@ export function directExec(ai: AiSettings): Exec {
             ...base,
             output: parsed.data,
             model,
-            costEur: costEur(ai, resolved, input, output),
+            costEur: costEur(ai, resolved, input, output, cacheTokens),
             warnings: unchecked ? [`unchecked fallback model ${unchecked}`] : [],
             uncheckedModel: unchecked,
             servedBy: res.servedBy ?? null,

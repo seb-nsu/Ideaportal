@@ -4,6 +4,7 @@ import { isIP } from 'node:net';
 import { m, tr, type Text } from '../i18n/index.js';
 import { Agent, fetch as undiciFetch } from 'undici';
 import { config } from '../config.js';
+import { splitPrompt } from './promptCache.js';
 import type { ProviderConfig } from './settings.js';
 
 // Model providers behind the AI gateway (R2-09). The builtin provider is handled by the
@@ -20,12 +21,19 @@ export interface GenerateRequest {
   deep: boolean;
   /** Server-side fallback to another model on a refusal (tenant setting ai.fallback.serverSide); default on. */
   allowFallback?: boolean;
+  /** Mark the stable prefix (system text and task text up to the first data block) for the prompt cache. */
+  cache?: boolean;
 }
 
 export interface GenerateResult {
   json: unknown;
+  /** Input tokens at the full price (neither read from nor written to the cache). */
   inputTokens: number;
   outputTokens: number;
+  /** Input tokens read from the prompt cache. */
+  cacheReadTokens?: number;
+  /** Input tokens written to the prompt cache. */
+  cacheWriteTokens?: number;
   /** Model that actually answered (differs when a server-side fallback ran). */
   servedBy: string;
   refused: boolean;
@@ -185,8 +193,9 @@ export async function publicFetch(raw: string | URL, init: FetchInit = {}): Prom
 
 // ---------------------------------------------------------------- Anthropic
 
-// Models that accept the server-side fallback chain; other models reject the parameter.
-const FALLBACK_MODELS = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5-1)$/;
+// Models that accept the server-side fallback chain; other models reject the parameter
+// (vendor documentation, checked 29.12.2026). Haiku has no server-side fallback.
+export const FALLBACK_MODELS = /^claude-(opus-5-6|opus-5-5|opus-5|sonnet-5-6|sonnet-5-5|fable-5-1)$/;
 
 export class AnthropicProvider implements ModelProvider {
   private client: Anthropic;
@@ -199,12 +208,16 @@ export class AnthropicProvider implements ModelProvider {
   }
 
   async generate(req: GenerateRequest): Promise<GenerateResult> {
+    // With caching the stable part of the task text gets the cache mark; the prefix then covers
+    // the system text and that part (render order: system, then messages).
+    const parts = req.cache && !req.images?.length ? splitPrompt(req.prompt) : { stable: '', rest: req.prompt };
     const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [
       ...(req.images ?? []).map((img) => ({
         type: 'image' as const,
         source: { type: 'base64' as const, media_type: img.mime as 'image/png', data: img.base64 },
       })),
-      { type: 'text', text: req.prompt },
+      ...(parts.stable ? [{ type: 'text' as const, text: parts.stable, cache_control: { type: 'ephemeral' as const } }] : []),
+      { type: 'text', text: parts.rest },
     ];
     const fallback = req.allowFallback !== false && FALLBACK_MODELS.test(req.model);
     try {
@@ -217,9 +230,17 @@ export class AnthropicProvider implements ModelProvider {
         ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       });
       const msg = await stream.finalMessage();
-      const usage = { inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens };
+      const usage = {
+        inputTokens: msg.usage.input_tokens,
+        outputTokens: msg.usage.output_tokens,
+        cacheReadTokens: msg.usage.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: msg.usage.cache_creation_input_tokens ?? 0,
+      };
       if (msg.stop_reason === 'refusal') return { json: null, ...usage, servedBy: msg.model, refused: true };
       if (msg.stop_reason === 'max_tokens') throw new ProviderError(m('aigw.err.truncated'));
+      // Opus 5.6 and Sonnet 5.6 can stop when the output never matched the schema; the answer is
+      // discarded and a new request may succeed.
+      if ((msg.stop_reason as string) === 'schema_enforcement_failed') throw new ProviderError(m('aigw.err.invalidJson'), true);
       const text = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
       return { json: JSON.parse(text), ...usage, servedBy: msg.model, refused: false };
     } catch (err) {
@@ -273,10 +294,12 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     const data = (await this.post('/chat/completions', JSON.stringify(body))) as {
       model?: string;
       choices?: { message?: { content?: string; refusal?: string | null }; finish_reason?: string }[];
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
+      usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
     };
     const choice = data.choices?.[0];
-    const usage = { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 };
+    // Some compatible providers cache on their own and report the hits inside prompt_tokens.
+    const cached = Math.min(data.usage?.prompt_tokens_details?.cached_tokens ?? 0, data.usage?.prompt_tokens ?? 0);
+    const usage = { inputTokens: (data.usage?.prompt_tokens ?? 0) - cached, outputTokens: data.usage?.completion_tokens ?? 0, cacheReadTokens: cached, cacheWriteTokens: 0 };
     if (choice?.message?.refusal) return { json: null, ...usage, servedBy: data.model ?? req.model, refused: true };
     if (choice?.finish_reason === 'length') throw new ProviderError(m('aigw.err.truncated'));
     const text = (choice?.message?.content ?? '').replace(/^```(json)?\s*|\s*```$/g, '');

@@ -112,6 +112,11 @@ const PROBES: Partial<Record<AgentName, () => AgentCall<object>[]>> = {
   ],
 };
 
+/** Probe calls of an agent (rendered for the fixed probe input); empty for agents without a model prompt. */
+export function probeCalls(agent: AgentName): AgentCall<object>[] {
+  return PROBES[agent]?.() ?? [];
+}
+
 const cache = new Map<AgentName, string>();
 
 function fingerprint(call: AgentCall<object>): unknown {

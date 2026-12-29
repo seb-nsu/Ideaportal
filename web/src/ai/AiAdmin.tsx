@@ -18,7 +18,7 @@ interface AiSettings {
   providers: Provider[];
   models: Record<Slot, ModelRef>;
   agents: Record<string, { enabled: boolean; model?: ModelRef; minScore?: number }>;
-  prices: { model: string; inputPerMTok: number; outputPerMTok: number }[];
+  prices: { model: string; inputPerMTok: number; outputPerMTok: number; cacheReadPerMTok?: number; cacheWritePerMTok?: number }[];
   fallbackPrice: { inputPerMTok: number; outputPerMTok: number };
   budget: { perIdeaEur: number; perMonthEur: number };
   search: { kind: 'none' | 'brave' | 'searxng'; baseUrl: string; costPerQueryEur: number; perMonthEur: number; maxQueriesPerRun: number };
@@ -34,6 +34,7 @@ interface AiSettings {
   sourceCheck: { enabled: boolean; maxPages: number; maxChars: number; timeoutSeconds: number };
   // Edited in the quality dashboard (R4-08); kept here so saving this form does not reset it.
   qualityAlarm?: unknown;
+  promptCache?: { enabled: boolean };
 }
 type IdeaType = 'internal' | 'product';
 const IDEA_TYPES: IdeaType[] = ['internal', 'product'];
@@ -233,7 +234,7 @@ function AiLog() {
                   <td>{l.ideaNumber ? <>#{l.ideaNumber} <a className="small" href={`/api/ideas/${l.ideaId}/ai/proof.pdf`} download title={t('aiAdmin.log.proofTitle', { n: l.ideaNumber })}>{t('aiAdmin.log.proof')}</a></> : '–'}</td>
                   <td>{l.provider} / {l.model}{l.local ? ` ${t('aiAdmin.log.local')}` : ''}</td>
                   <td>{LOG_STATUS[l.status] ?? l.status}{l.error ? `: ${l.error}` : ''}</td>
-                  <td>{l.inputTokens + l.outputTokens}{l.searchQueries ? ` · ${t('aiAdmin.log.searches', { n: l.searchQueries })}` : ''}</td>
+                  <td>{l.inputTokens + l.outputTokens + (l.cacheReadTokens ?? 0) + (l.cacheWriteTokens ?? 0)}{l.cacheReadTokens || l.cacheWriteTokens ? ` · ${t('aiAdmin.log.cached', { read: l.cacheReadTokens ?? 0, write: l.cacheWriteTokens ?? 0 })}` : ''}{l.searchQueries ? ` · ${t('aiAdmin.log.searches', { n: l.searchQueries })}` : ''}</td>
                   <td>{Number(l.costEur).toFixed(4)} €</td>
                   <td>
                     <details>
@@ -465,6 +466,8 @@ export function AiAdmin() {
             <Field id="fb-in" label={t('aiAdmin.prices.fallbackInput')}><input id="fb-in" type="number" min={0} step="0.01" value={s.fallbackPrice.inputPerMTok} onChange={(e) => set({ fallbackPrice: { ...s.fallbackPrice, inputPerMTok: Number(e.target.value) } })} /></Field>
             <Field id="fb-out" label={t('aiAdmin.prices.fallbackOutput')}><input id="fb-out" type="number" min={0} step="0.01" value={s.fallbackPrice.outputPerMTok} onChange={(e) => set({ fallbackPrice: { ...s.fallbackPrice, outputPerMTok: Number(e.target.value) } })} /></Field>
           </div>
+          <label className="check"><input type="checkbox" checked={s.promptCache?.enabled !== false} onChange={(e) => set({ promptCache: { enabled: e.target.checked } })} /> {t('aiAdmin.prices.promptCache')}</label>
+          <p className="small muted">{t('aiAdmin.prices.promptCacheHint')}</p>
         </details>
         {data.usage.length > 0 && (
           <details>

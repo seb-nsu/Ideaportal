@@ -122,8 +122,20 @@ export const aiSettingsSchema = z.object({
     confidential: modelRef,
   }),
   agents: z.partialRecord(z.enum(AGENTS), agentConfig),
-  // Prices in euro per million tokens; models without a price count with fallbackPrice.
-  prices: z.array(z.object({ model: z.string().min(1).max(100), inputPerMTok: z.number().min(0), outputPerMTok: z.number().min(0) })).max(50),
+  // Prices in euro per million tokens; models without a price count with fallbackPrice. Cache
+  // prices are optional: without them a cache read costs the full input price and a cache write
+  // 1.25 times the input price, so no saving is counted that the contract does not grant.
+  prices: z
+    .array(
+      z.object({
+        model: z.string().min(1).max(100),
+        inputPerMTok: z.number().min(0),
+        outputPerMTok: z.number().min(0),
+        cacheReadPerMTok: z.number().min(0).optional(),
+        cacheWritePerMTok: z.number().min(0).optional(),
+      }),
+    )
+    .max(50),
   fallbackPrice: z.object({ inputPerMTok: z.number().min(0), outputPerMTok: z.number().min(0) }),
   budget: z.object({ perIdeaEur: z.number().min(0), perMonthEur: z.number().min(0) }),
   search: z.object({
@@ -179,6 +191,8 @@ export const aiSettingsSchema = z.object({
     })
     .default(DEFAULT_EVALS),
   fallback: z.object({ serverSide: z.boolean() }).default(DEFAULT_FALLBACK),
+  // Prompt caching of the stable prefix (see promptCache.ts); only for Anthropic models and only where calls repeat.
+  promptCache: z.object({ enabled: z.boolean() }).default({ enabled: true }),
 });
 export type AiSettings = z.infer<typeof aiSettingsSchema>;
 
@@ -239,13 +253,17 @@ export const defaultAiSettings: AiSettings = {
   providers: [BUILTIN],
   models: { fast: builtinModel, deep: builtinModel, vision: builtinModel, speech: builtinModel, confidential: builtinModel },
   agents: {},
-  // List prices of the vendors converted 1:1; please check against your own contract.
+  // List prices of the vendors in US dollars converted 1:1 (checked on the vendor's pricing page
+  // on 29.12.2026, cache write for 5 minutes); please check against your own contract.
+  // Haiku 5.5: price for prompts up to 100,000 tokens.
   prices: [
     { model: 'regelbasiert', inputPerMTok: 0, outputPerMTok: 0 },
-    { model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20 },
-    { model: 'claude-sonnet-5-5', inputPerMTok: 2, outputPerMTok: 10 },
-    { model: 'claude-haiku-5-5', inputPerMTok: 0.1, outputPerMTok: 0.5 },
-    { model: 'claude-fable-5-1', inputPerMTok: 10, outputPerMTok: 50 },
+    { model: 'claude-opus-5-6', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 },
+    { model: 'claude-sonnet-5-6', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5 },
+    { model: 'claude-opus-5-5', inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 },
+    { model: 'claude-sonnet-5-5', inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5 },
+    { model: 'claude-haiku-5-5', inputPerMTok: 0.1, outputPerMTok: 0.5, cacheReadPerMTok: 0.01, cacheWritePerMTok: 0.125 },
+    { model: 'claude-fable-5-1', inputPerMTok: 10, outputPerMTok: 50, cacheReadPerMTok: 0.25, cacheWritePerMTok: 12.5 },
   ],
   fallbackPrice: { inputPerMTok: 5, outputPerMTok: 25 },
   budget: { perIdeaEur: 5, perMonthEur: 200 },
@@ -263,6 +281,7 @@ export const defaultAiSettings: AiSettings = {
   qualityAlarm: DEFAULT_QUALITY_ALARM,
   evals: DEFAULT_EVALS,
   fallback: DEFAULT_FALLBACK,
+  promptCache: { enabled: true },
 };
 
 /** Whether a building block of the full analysis runs for this idea type (R2-45). */
@@ -276,7 +295,7 @@ export function providerTemplates(locale: Locale): (ProviderConfig & { models: s
   return [
     {
       id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', baseUrl: '', hosting: 'other', keySource: 'tenant',
-      models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1'],
+      models: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1'],
       note: t('aigw.template.anthropic.note'),
     },
     {

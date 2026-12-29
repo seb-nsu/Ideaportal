@@ -8,6 +8,7 @@ import { m as msg, tr, type Locale, type Text } from '../i18n/index.js';
 import type { Source } from './content.js';
 import { createProvider, platformKey, ProviderError } from './providers.js';
 import { strictJsonSchema } from './jsonSchema.js';
+import { cacheWorthwhile } from './promptCache.js';
 import { agentPromptVersion } from './promptVersion.js';
 import { getSecret } from './secrets.js';
 import { AGENT_DEFAULTS, BUILTIN, agentLabel, type AgentName, type AiSettings, type ProviderConfig } from './settings.js';
@@ -43,16 +44,37 @@ export function resolveModel(ai: AiSettings, agent: AgentName, sensitive: boolea
   return { provider, model: provider.kind === 'builtin' ? 'regelbasiert' : ref.model, local: provider.hosting === 'local' };
 }
 
-export function priceFor(ai: AiSettings, m: ResolvedModel): { inputPerMTok: number; outputPerMTok: number } {
+export interface ModelPrice {
+  inputPerMTok: number;
+  outputPerMTok: number;
+  cacheReadPerMTok?: number;
+  cacheWritePerMTok?: number;
+}
+
+/** Tokens read from or written to the prompt cache in one call. */
+export interface CacheTokens {
+  read: number;
+  write: number;
+}
+
+export function priceFor(ai: AiSettings, m: ResolvedModel): ModelPrice {
   const listed = ai.prices.find((p) => p.model === m.model);
   if (listed) return listed;
   if (m.provider.kind === 'builtin' || m.local) return { inputPerMTok: 0, outputPerMTok: 0 };
   return ai.fallbackPrice;
 }
 
-export function costEur(ai: AiSettings, m: ResolvedModel, inputTokens: number, outputTokens: number): number {
+/**
+ * Cost of a call in euro. Cache tokens count with the cache prices of the price list; without
+ * them a read costs the full input price and a write 1.25 times the input price (no saving is
+ * counted that the price list does not state).
+ */
+export function costEur(ai: AiSettings, m: ResolvedModel, inputTokens: number, outputTokens: number, cache: CacheTokens = { read: 0, write: 0 }): number {
   const p = priceFor(ai, m);
-  return Math.round(((inputTokens * p.inputPerMTok + outputTokens * p.outputPerMTok) / 1_000_000) * 10_000) / 10_000;
+  const read = p.cacheReadPerMTok ?? p.inputPerMTok;
+  const write = p.cacheWritePerMTok ?? p.inputPerMTok * 1.25;
+  const micro = inputTokens * p.inputPerMTok + outputTokens * p.outputPerMTok + cache.read * read + cache.write * write;
+  return Math.round((micro / 1_000_000) * 10_000) / 10_000;
 }
 
 export async function spent(ctx: Ctx, ideaId: string | null): Promise<{ idea: number; month: number }> {
@@ -89,6 +111,9 @@ export interface LogEntry {
   warnings?: string[];
   inputTokens?: number;
   outputTokens?: number;
+  /** Input tokens read from / written to the prompt cache. */
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
   searchQueries?: number;
   costEur?: number;
   durationMs?: number;
@@ -109,13 +134,13 @@ export async function logAction(ctx: Ctx, e: LogEntry): Promise<string> {
     (await db.query<{ id: string }>(
       `INSERT INTO ai_actions (tenant_id, idea_id, agent, provider, model, local, status, input, output, sources, tools, warnings,
                                input_tokens, output_tokens, search_queries, cost_eur, duration_ms, error, triggered_by, hosting,
-                               prompt_version, served_by, model_checked)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) RETURNING id`,
+                               prompt_version, served_by, model_checked, cache_read_tokens, cache_write_tokens)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25) RETURNING id`,
       [ctx.tenantId, e.ideaId, e.agent, e.provider, e.model, e.local, e.status, JSON.stringify(e.input ?? null),
        e.output === undefined ? null : JSON.stringify(e.output), JSON.stringify(e.sources ?? []), JSON.stringify(e.tools ?? []),
        JSON.stringify(e.warnings ?? []), e.inputTokens ?? 0, e.outputTokens ?? 0, e.searchQueries ?? 0, e.costEur ?? 0,
        e.durationMs ?? 0, e.error ?? null, ctx.user?.id ?? null, e.hosting ?? (e.local ? 'local' : null),
-       e.promptVersion ?? null, e.servedBy ?? null, e.modelChecked ?? null],
+       e.promptVersion ?? null, e.servedBy ?? null, e.modelChecked ?? null, e.cacheReadTokens ?? 0, e.cacheWriteTokens ?? 0],
     )).rows[0].id,
   );
 }
@@ -300,6 +325,11 @@ export async function runAgent<T>(ctx: Ctx, original: AgentCall<T>): Promise<Age
 
   let inputTokens = 0;
   let outputTokens = 0;
+  const cacheTokens: CacheTokens = { read: 0, write: 0 };
+  const cost = () => costEur(ai, m, inputTokens, outputTokens, cacheTokens);
+  const tokenLog = () => ({ inputTokens, outputTokens, cacheReadTokens: cacheTokens.read, cacheWriteTokens: cacheTokens.write });
+  // Prompt cache only for Anthropic models and only where the same prefix comes again soon (promptCache.ts).
+  const cache = ai.promptCache?.enabled !== false && m.provider.kind === 'anthropic' && cacheWorthwhile(call);
   const warnings: string[] = [];
   // Server-side fallback (R2-12): an answer of another model is checked against the test set.
   const allowFallback = ai.fallback?.serverSide !== false;
@@ -315,15 +345,17 @@ export async function runAgent<T>(ctx: Ctx, original: AgentCall<T>): Promise<Age
     let prompt = call.prompt;
     for (let attempt = 1; ; attempt++) {
       const est = estimateCost(ai, m, { ...call, prompt });
-      const used = costEur(ai, m, inputTokens, outputTokens);
+      const used = cost();
       const over = overBudget(ctx, { idea: already.idea + used, month: already.month + used }, call.ideaId, est.eur);
       if (over) {
-        await logAction(ctx, { ...base, status: 'budget', inputTokens, outputTokens, costEur: used, durationMs: Date.now() - started, error: over, warnings: [...warnings, tr(ctx.locale, msg('aiq.budget.estimateNote', { eur: est.eur.toFixed(4), input: est.inputTokens, output: est.outputTokens }))] });
+        await logAction(ctx, { ...base, status: 'budget', ...tokenLog(), costEur: used, durationMs: Date.now() - started, error: over, warnings: [...warnings, tr(ctx.locale, msg('aiq.budget.estimateNote', { eur: est.eur.toFixed(4), input: est.inputTokens, output: est.outputTokens }))] });
         throw new AiError(over, 'AI_BUDGET');
       }
-      const res = await provider.generate({ model: m.model, system: call.system, prompt, schema: jsonSchema, maxTokens: call.maxTokens, images: call.images, deep, allowFallback });
+      const res = await provider.generate({ model: m.model, system: call.system, prompt, schema: jsonSchema, maxTokens: call.maxTokens, images: call.images, deep, allowFallback, cache });
       inputTokens += res.inputTokens;
       outputTokens += res.outputTokens;
+      cacheTokens.read += res.cacheReadTokens ?? 0;
+      cacheTokens.write += res.cacheWriteTokens ?? 0;
       if (res.servedBy && !sameModel(m.model, res.servedBy) && servedBy !== res.servedBy) {
         servedBy = res.servedBy;
         modelChecked = await modelCheck(ctx, call.agent, res.servedBy).catch(() => false);
@@ -336,15 +368,14 @@ export async function runAgent<T>(ctx: Ctx, original: AgentCall<T>): Promise<Age
       }
       const fallbackLog = { servedBy, modelChecked };
       if (res.refused) {
-        const cost = costEur(ai, m, inputTokens, outputTokens);
-        await logAction(ctx, { ...base, ...fallbackLog, status: 'refused', inputTokens, outputTokens, costEur: cost, durationMs: Date.now() - started, warnings });
+        await logAction(ctx, { ...base, ...fallbackLog, status: 'refused', ...tokenLog(), costEur: cost(), durationMs: Date.now() - started, warnings });
         throw new AiError(msg('aigw.err.refused'), 'AI_REFUSED');
       }
       const parsed = call.schema.safeParse(res.json);
       if (parsed.success) {
-        const cost = costEur(ai, m, inputTokens, outputTokens);
-        const actionId = await logAction(ctx, { ...base, ...fallbackLog, status: 'ok', output: parsed.data, inputTokens, outputTokens, costEur: cost, durationMs: Date.now() - started, warnings });
-        return { output: parsed.data, actionId, model: m.model, provider: m.provider.id, local: m.local, costEur: cost, warnings, promptVersion, uncheckedModel };
+        const eur = cost();
+        const actionId = await logAction(ctx, { ...base, ...fallbackLog, status: 'ok', output: parsed.data, ...tokenLog(), costEur: eur, durationMs: Date.now() - started, warnings });
+        return { output: parsed.data, actionId, model: m.model, provider: m.provider.id, local: m.local, costEur: eur, warnings, promptVersion, uncheckedModel };
       }
       if (attempt >= 2) throw new ProviderError(msg('aigw.err.formatTwice'));
       prompt = `${call.prompt}\n\nDeine letzte Antwort passte nicht zum Schema (${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}). Antworte erneut, nur mit gültigem JSON.`;
@@ -352,7 +383,7 @@ export async function runAgent<T>(ctx: Ctx, original: AgentCall<T>): Promise<Age
   } catch (err) {
     if (err instanceof AiError) throw err;
     const text = err instanceof ProviderError ? err.text : msg('aigw.err.unreachable');
-    await logAction(ctx, { ...base, servedBy, modelChecked, status: 'error', inputTokens, outputTokens, costEur: costEur(ai, m, inputTokens, outputTokens), durationMs: Date.now() - started, error: tr('de', text) });
+    await logAction(ctx, { ...base, servedBy, modelChecked, status: 'error', ...tokenLog(), costEur: cost(), durationMs: Date.now() - started, error: tr('de', text) });
     throw new AiError(text, 'AI_PROVIDER', err instanceof ProviderError ? err.retryable : true);
   }
 }

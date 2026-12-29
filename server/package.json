@@ -17,6 +17,7 @@
     "loadtest": "tsx src/db/loadtest.ts",
     "test": "vitest run",
     "eval": "tsx src/ai/eval-cli.ts",
+    "measure:prefix": "tsx src/ai/prefix-cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:coverage": "vitest run --coverage"
   },

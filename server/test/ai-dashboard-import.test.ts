@@ -287,6 +287,44 @@ describe('import of old ideas with AI support (R4-12)', () => {
     await setAi(api.admin, { providers: defaultAiSettings.providers, models: defaultAiSettings.models });
   });
 
+  it('marks the stable prefix of the import cleanup for the cache and logs the cache tokens', async () => {
+    const calls: GenerateRequest[] = [];
+    setProviderFactory((p) => {
+      if (p.kind === 'builtin') throw new Error('builtin');
+      const provider: ModelProvider = {
+        async generate(req) {
+          calls.push(req);
+          return { json: { rows: [] }, inputTokens: 400, outputTokens: 50, cacheReadTokens: 600, cacheWriteTokens: 0, servedBy: req.model, refused: false };
+        },
+      };
+      return provider;
+    });
+    await setAi(api.admin, {
+      providers: [
+        { id: 'builtin', name: 'Eingebaut', kind: 'builtin', baseUrl: '', hosting: 'local', keySource: 'none' },
+        { id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', baseUrl: '', hosting: 'other', keySource: 'tenant' },
+      ],
+      models: { ...defaultAiSettings.models, fast: { provider: 'anthropic', model: 'claude-sonnet-5-6' } },
+    });
+    const res = await api.admin.post('/api/admin/import/ai/preview', { filename: 'alt.csv', data });
+    expect(res.status).toBe(200);
+    expect(calls.length).toBe(1);
+    expect(calls[0].cache).toBe(true);
+    const log = await withTenant(tenant, (db) =>
+      db.query<{ cache_read_tokens: number; cache_write_tokens: number; input_tokens: number; cost_eur: string }>(
+        "SELECT cache_read_tokens, cache_write_tokens, input_tokens, cost_eur FROM ai_actions WHERE agent = 'import_cleanup' AND provider = 'anthropic' ORDER BY created_at DESC LIMIT 1",
+      ),
+    );
+    expect(log.rows[0]).toMatchObject({ cache_read_tokens: 600, cache_write_tokens: 0, input_tokens: 400 });
+    // Sonnet 5.6: 400 × 2 + 50 × 10 + 600 × 0.10 euro per million tokens.
+    expect(Number(log.rows[0].cost_eur)).toBeCloseTo(0.0014, 4);
+    // Switched off, the prefix is not marked.
+    await setAi(api.admin, { promptCache: { enabled: false } });
+    await api.admin.post('/api/admin/import/ai/preview', { filename: 'alt.csv', data });
+    expect(calls[1].cache).toBe(false);
+    await setAi(api.admin, { providers: defaultAiSettings.providers, models: defaultAiSettings.models, promptCache: { enabled: true } });
+  });
+
   it('works without AI and says why', async () => {
     await setAi(api.admin, { enabled: false });
     const res = await api.admin.post('/api/admin/import/ai/preview', { filename: 'alt.csv', data });

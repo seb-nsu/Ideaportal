@@ -880,6 +880,7 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
       const r = await ctx.db.query(
         `SELECT a.id, a.agent, a.provider, a.model, a.local, a.status, a.input, a.output, a.sources, a.tools, a.warnings,
                 a.input_tokens AS "inputTokens", a.output_tokens AS "outputTokens", a.search_queries AS "searchQueries",
+                a.cache_read_tokens AS "cacheReadTokens", a.cache_write_tokens AS "cacheWriteTokens",
                 a.cost_eur AS "costEur", a.duration_ms AS "durationMs", a.error, a.created_at AS "createdAt",
                 i.number AS "ideaNumber", a.idea_id AS "ideaId", u.display_name AS "triggeredBy"
            FROM ai_actions a LEFT JOIN ideas i ON i.id = a.idea_id LEFT JOIN users u ON u.id = a.triggered_by
