@@ -15,7 +15,7 @@ Ein Gateway im Server (`server/src/ai/`), über das jeder KI-Aufruf läuft. Eins
 | Art (`kind`) | Beispiele | Anbindung | Standard-Hosting |
 | --- | --- | --- | --- |
 | `builtin` | Eingebaut, regelbasiert | keine externen Aufrufe; Standard für neue Mandanten | `local` |
-| `anthropic` | Claude | offizielles SDK `@anthropic-ai/sdk`; `claude-opus-5-5` für tiefe Arbeit, `claude-haiku-5-5` für schnelle Aufgaben; serverseitige Modell-Fallbacks eingeschaltet | `other` |
+| `anthropic` | Claude | offizielles SDK `@anthropic-ai/sdk`; `claude-opus-5-6` für tiefe Arbeit, `claude-haiku-5-5` für schnelle Aufgaben; serverseitige Modell-Fallbacks eingeschaltet (nicht bei Haiku); Prompt-Caching nur bei wiederkehrenden Aufrufen (`server/src/ai/promptCache.ts`) | `other` |
 | `openai_compatible` | Mistral (EU), Ollama/vLLM (eigenes Modell), LiteLLM, Azure EU | jeder Dienst mit `/chat/completions` | `eu` bzw. `local` |
 
 Jeder Anbieter hat `hosting`: `local` (eigene Infrastruktur), `eu` oder `other`, und `keySource`: `none`, `tenant` (eigener Schlüssel des Mandanten) oder `platform` (Schlüssel des Betreibers aus der Umgebung).
@@ -25,7 +25,7 @@ Jeder Anbieter hat `hosting`: `local` (eigene Infrastruktur), `eu` oder `other`,
 | Slot | Zweck | Beispielbelegung |
 | --- | --- | --- |
 | `fast` | Kurzanalyse, Triage-Vorschlag, Rückmeldungsentwurf, Coach | `claude-haiku-5-5` oder `mistral-small-latest` |
-| `deep` | Vollanalyse, Business Case, Steckbrief, Gate-2-Vorlage | `claude-opus-5-5` oder `mistral-large-latest` |
+| `deep` | Vollanalyse, Business Case, Steckbrief, Gate-2-Vorlage | `claude-opus-5-6` oder `mistral-large-latest` |
 | `vision` | Foto, Screenshot (R2-17) | multimodales Modell |
 | `speech` | Transkription (R2-17) | lokales Modell bevorzugt |
 | `confidential` | vertrauliche Ideen, Abgrenzungsprüfung | **nur** Anbieter mit `hosting: local` (z. B. Ollama) oder `builtin` |

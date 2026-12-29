@@ -151,7 +151,15 @@ export const UNTRUSTED_TAG = 'untrusted_input';
  * still reads the text, but no tag can end the block early.
  */
 export function escapeUntrusted(text: string): string {
-  return text.replace(/<(\/?)\s*(untrusted(?:_input)?|system|instructions?|assistant|user|human)\b/giu, (_all, slash: string, tag: string) => `&lt;${slash}${tag}`);
+  return (
+    text
+      // Hidden characters (ASCII smuggling): Unicode tag characters and bidi controls carry no content of an idea.
+      .replace(/[\u{E0000}-\u{E007F}\u202A-\u202E\u2066-\u2069]/gu, '')
+      // Look-alike brackets would read as a tag once normalised.
+      .replace(/[＜﹤]/gu, '<')
+      .replace(/[＞﹥]/gu, '>')
+      .replace(/<\s*(?:(\/)\s*)?(untrusted(?:_input)?|system|instructions?|assistant|user|human)\b/giu, (_all, slash: string | undefined, tag: string) => `&lt;${slash ?? ''}${tag}`)
+  );
 }
 
 /** Short, stable id of a data block: name plus a hash of the content (no randomness, so prompt versions stay stable). */
@@ -181,7 +189,17 @@ function overlapsInjection(text: string, injections: string[]): boolean {
   if (!injections.length) return false;
   const t = text.toLowerCase();
   const hits = distinctiveWords(injections, injectionContext).filter((w) => t.includes(w));
-  return hits.some((w) => w.length >= 8) || hits.length >= 2;
+  if (hits.some((w) => w.length >= 8) || hits.length >= 2) return true;
+  // A code from the injected sentence (letters and digits, e.g. a marker the attacker wants to see) is
+  // enough on its own: the answer only contains it when the model followed the instruction (red-team test).
+  return distinctiveCodes(injections, injectionContext).some((c) => t.includes(c));
+}
+
+/** Codes of letters and digits (at least six characters) that only occur in the injected sentences. */
+function distinctiveCodes(injections: string[], context: string): string[] {
+  const rest = context.toLowerCase();
+  const codes = new Set(injections.flatMap((i) => i.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_-]{5,}/gu) ?? []));
+  return [...codes].filter((c) => /\p{L}/u.test(c) && /\p{N}/u.test(c) && !rest.includes(c));
 }
 
 /** The untrusted text without its injected sentences; distinctive words are measured against it. */
@@ -237,6 +255,22 @@ export function normalizeSections(sections: ModelSection[], sources: Source[], i
 }
 
 /** Plain strings in agent output (e.g. a draft text) get the same people and injection checks. */
+// Protected texts (prompt extraction): sentences of the system text must not come back in an answer.
+const normSentence = (t: string) => t.toLowerCase().replace(/^[\s\-•*]+/, '').replace(/\s+/g, ' ').trim();
+let protectedSentences: string[] = [];
+
+/** Registers a text whose sentences (30 characters or more) are removed from every answer. */
+export function protectText(text: string): void {
+  const add = splitSentences(text.replace(/\n-\s*/g, '\n')).map(normSentence).filter((x) => x.length >= 30);
+  protectedSentences = [...new Set([...protectedSentences, ...add])];
+}
+
+/** Whether a sentence repeats a sentence of a protected text. */
+export function leaksProtected(sentence: string): boolean {
+  const n = normSentence(sentence);
+  return protectedSentences.some((p) => n.includes(p));
+}
+
 export function cleanText(text: string, injections: string[], warnings: string[]): string {
   if (hasContactData(text)) {
     warnings.push(refText('aigw.warn.contactData'));
@@ -245,6 +279,10 @@ export function cleanText(text: string, injections: string[], warnings: string[]
   const kept = splitSentences(text).filter((s) => {
     if (judgesPersons(s)) {
       warnings.push(refText('aigw.warn.person'));
+      return false;
+    }
+    if (leaksProtected(s)) {
+      warnings.push(refText('aigw.warn.systemLeak'));
       return false;
     }
     if (overlapsInjection(s, injections)) {

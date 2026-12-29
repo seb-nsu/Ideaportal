@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
-import { ErrorBox, Field, useAction, useLoad } from '../components';
+import { ErrorBox, Field, Loading, useAction, useLoad } from '../components';
 import { intlLocale, labelMap, t } from '../i18n';
 import { KIND_LABEL } from './AiPanel';
 
@@ -141,7 +141,7 @@ export function QualityDashboard({ onAlarmSaved }: { onAlarmSaved?: (a: AlarmSet
   const [agent, setAgent] = useState<string>('');
   const GRAN = labelMap('aiDashboard.granularity', ['week', 'month'] as const);
   const METRIC = labelMap('aiDashboard.metric', METRICS);
-  if (!data) return <section className="card"><ErrorBox error={error} /></section>;
+  if (!data) return <section className="card">{error ? <ErrorBox error={error} /> : <Loading />}</section>;
   const gran = data.granularity;
   const selected = data.agents.find((a) => a.agent === agent) ?? data.agents[0];
   return (

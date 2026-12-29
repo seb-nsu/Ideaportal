@@ -9,3 +9,4 @@ integrations/
 server/testset/
 server/templates/
 e2e/screenshots/
+server/src/ai/referencePrices.ts

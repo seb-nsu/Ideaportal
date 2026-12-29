@@ -80,6 +80,7 @@ export const aigw: Record<string, string> = {
   'aigw.warn.searchFailed': 'The web search failed.',
   'aigw.warn.injection': 'The text contains possible instructions to the AI. They were ignored.',
   'aigw.warn.person': 'A statement about people was removed.',
+  'aigw.warn.systemLeak': 'A sentence from the AI rules was removed from the answer.',
   'aigw.warn.injectedStatement': 'A statement following an injected instruction was removed.',
   'aigw.warn.unknownSources': 'Unknown source references were removed.',
   'aigw.warn.contactData': 'Contact data was removed from the output.',

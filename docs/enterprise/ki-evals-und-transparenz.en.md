@@ -27,7 +27,7 @@ This page describes how the portal measures the quality of the AI building block
 
 ```bash
 npm run eval -w server -- --provider builtin --out report.json
-npm run eval -w server -- --provider anthropic --model claude-opus-5-5 --agents triage_suggestion,short_analysis --sample 15 --out report.json --markdown report.md
+npm run eval -w server -- --provider anthropic --model claude-opus-5-6 --agents triage_suggestion,short_analysis --sample 15 --out report.json --markdown report.md
 npm run eval -w server -- --provider openai-compatible --base-url https://llm.internal.example/v1 --model my-model --hosting local --out report.json
 ```
 

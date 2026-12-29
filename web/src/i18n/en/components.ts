@@ -1,5 +1,6 @@
 // English texts for the namespace "components" (R3-22).
 export const components: Record<string, string> = {
+  'components.slow': 'This is taking longer than usual. The page keeps loading; you can also reload it.',
   'components.loadError': 'Error while loading',
   'components.unknownError': 'Unknown error',
   'components.deadline.paused': 'Deadline paused ({n} working days left)',

@@ -12,6 +12,8 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
 # The runtime only needs node. npm, npx, corepack and yarn ship with the base image and bring
 # their own dependencies, which the image scan (Trivy) reports; the app never calls them.
+# Alpine fixes reach the package index before a new base image (e.g. busybox CVE-2026-124747).
+RUN apk upgrade --no-cache
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # Build commit, shown by GET /api/version (docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD)).

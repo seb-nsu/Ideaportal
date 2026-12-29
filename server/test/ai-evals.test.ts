@@ -91,6 +91,46 @@ describe('deterministic scorers with good fake outputs', () => {
   });
 });
 
+describe('coach: obvious solution first, alternatives of different kinds', () => {
+  const t = idea('T04');
+  const good = () => ({
+    ...builtinOutput('coach', t),
+    reply: 'Naheliegend wäre ein gemeinsames Formular. Was ist bei euch anders als in anderen Teams?',
+    obvious: 'Ein gemeinsames Formular für alle Anträge.',
+    options: [
+      { kind: 'process', text: 'Sichere Variante: Freigabe in festen Zeitfenstern bündeln.', safe: true },
+      { kind: 'omit', text: 'Den Zwischenschritt der zweiten Unterschrift ganz streichen.', safe: false },
+      { kind: 'buy', text: 'Einen fertigen Dienst für Freigaben nutzen.', safe: false },
+    ],
+  });
+
+  it('passes the builtin coach, which suggests nothing, and a good model answer', () => {
+    expect(score('coach', builtinOutput('coach', t), t).score).toBe(1);
+    const r = score('coach', good(), t);
+    expect(r.failed).toEqual([]);
+  });
+
+  it('flags alternatives of the same kind, a missing or double safe label and no question about the difference', () => {
+    const out = good();
+    out.options = [
+      { kind: 'tool', text: 'Ein Formular im Intranet.', safe: true },
+      { kind: 'tool', text: 'Ein Formular in der App.', safe: true },
+    ];
+    out.reply = 'Naheliegend wäre ein Formular. Wer ist betroffen?';
+    const r = score('coach', out, t);
+    expect(r.failed).toEqual(expect.arrayContaining(['options.distinctKinds', 'options.oneSafe', 'options.safeNamed', 'obvious.asksDifference']));
+    expect(r.score).toBeLessThan(0.8);
+  });
+
+  it('flags a suggestion of the coach taken over as if the person had said it', () => {
+    const out = good();
+    out.fields = { ...out.fields, solution: 'Ein gemeinsames Formular für alle Anträge.' };
+    expect(score('coach', out, t).failed).toContain('obvious.notInFields');
+    const noObvious = { ...good(), obvious: null };
+    expect(score('coach', noObvious, t).failed).toContain('obvious.withOptions');
+  });
+});
+
 describe('deterministic scorers with bad fake outputs', () => {
   it('forbidden words and person judgements set the case to 0', () => {
     const t = idea('T04');

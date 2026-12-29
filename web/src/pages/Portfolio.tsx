@@ -62,6 +62,7 @@ export function Portfolio() {
       </div>
       <p className="small muted">{t('portfolio.note')}</p>
       <ErrorBox error={error} />
+      {data && !data.columns.some((c) => c.items.length) && <p className="muted">{t('portfolio.empty')}</p>}
       {loading && !data ? <Loading /> : data && (
         <div className="board">
           {data.columns.map((col) => (

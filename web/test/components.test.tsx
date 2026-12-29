@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { IdeaListItem } from '../src/api';
-import { DeadlineLight, Dialog, ErrorBox, Field, IdeaList, LoadMore, StatusBadge, useAction, useLoad, UserPicker } from '../src/components';
+import { DeadlineLight, Dialog, ErrorBox, Field, IdeaList, Loading, LoadMore, SLOW_AFTER_MS, StatusBadge, useAction, useLoad, UserPicker } from '../src/components';
 import { t, tn } from '../src/i18n';
 import { ApiError } from '../src/api';
 import { mockFetch } from './setup';
@@ -17,6 +17,27 @@ describe('ErrorBox', () => {
     expect(screen.getByRole('alert').textContent).toBe('Kaputt');
     rerender(<ErrorBox error={new Error('Objekt')} />);
     expect(screen.getByRole('alert').textContent).toBe('Objekt');
+  });
+});
+
+describe('Loading', () => {
+  it('adds a notice after 15 seconds in a live region that exists from the start', () => {
+    vi.useFakeTimers();
+    try {
+      render(<Loading />);
+      const status = screen.getByRole('status');
+      expect(status.textContent).toBe(t('common.loading'));
+      act(() => {
+        vi.advanceTimersByTime(SLOW_AFTER_MS - 1);
+      });
+      expect(status.textContent).not.toContain(t('components.slow'));
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getByRole('status').textContent).toContain(t('components.slow'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

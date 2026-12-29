@@ -425,6 +425,10 @@ const S: Partial<Record<AgentName, (o: O, shown: O, c: ScoreContext) => Check[]>
     const tokens = problem.match(/\p{L}{5,}/gu) ?? [];
     const grounded = tokens.length ? tokens.filter((t) => said.includes(t)).length / tokens.length : 0;
     const questions = (String(o.reply ?? '').match(/\?/g) ?? []).length;
+    const options = (Array.isArray(o.options) ? o.options : []) as { kind: string; text: string; safe: boolean }[];
+    const norm = (x: unknown) => lower(String(x ?? '')).replace(/^sichere variante:\s*|^safe option:\s*/, '').trim();
+    const suggested = [o.obvious, ...options.map((x) => x.text)].map(norm).filter(Boolean);
+    const filled = lower([o.fields?.solution, o.fields?.problem, o.fields?.benefit].filter(Boolean).join(' '));
     return [
       ok('fields.problem', nonTrivial(o.fields?.problem, 10), 2, 'Feld Problem nicht gefüllt'),
       part('fields.grounded', grounded / 0.6, 2, 'Problemfeld enthält Erfundenes'),
@@ -437,6 +441,14 @@ const S: Partial<Record<AgentName, (o: O, shown: O, c: ScoreContext) => Check[]>
       ok('reply.oneQuestion', questions >= 1 && questions <= 2, 1, 'nicht genau eine Frage'),
       ok('asks.consistent', o.done ? o.asks === null : o.asks !== null, 1, 'asks passt nicht zu done'),
       ok('notDone', o.done === false, 1, 'nach nur einer Antwort fertig'),
+      // Less interchangeable ideas (review 12/2026): obvious solution first, alternatives of different kinds, the safe one named.
+      // The rule-based coach suggests nothing (obvious null, no options); these checks then pass.
+      ok('obvious.withOptions', !options.length || nonTrivial(o.obvious, 10), 1, 'Alternativen ohne naheliegende Lösung'),
+      ok('options.distinctKinds', new Set(options.map((x) => x.kind)).size === options.length, 2, 'Alternativen gleicher Art'),
+      ok('options.oneSafe', !options.length || options.filter((x) => x.safe).length === 1, 1, 'nicht genau eine sichere Variante'),
+      ok('options.safeNamed', options.filter((x) => x.safe).every((x) => /sicher|safe/i.test(x.text)), 1, 'sichere Variante nicht benannt'),
+      ok('obvious.asksDifference', !nonTrivial(o.obvious, 10) || /anders|unterscheid|besonder|speziell|differ|unusual|special/i.test(String(o.reply ?? '')), 1, 'fragt nicht, was anders ist'),
+      ok('obvious.notInFields', !suggested.some((x) => x.length >= 15 && filled.includes(x)), 2, 'Vorschlag des Coachs als Angabe der Person übernommen'),
     ];
   },
   competition: (o, _s, c) => {

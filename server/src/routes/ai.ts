@@ -5,6 +5,7 @@ import { boundaryCall, challengeSuggestionsCall, coachCall, gate2Call, imageCall
 import { MAX_RAMP_MONTHS, type BusinessCase, businessCaseComplete, businessCaseCsv, computeBusinessCase, computeLever, computeMarketSize, type Assumption, type MarketInputs } from '../ai/calc.js';
 import { configHash, enqueueEval, latestRun, minScore, qualityInUse, releaseState } from '../ai/eval.js';
 import { agentName } from '../ai/evalReport.js';
+import { checkPrices } from '../ai/priceCheck.js';
 import { AiError, allProviders, logAction, redactedInput, resolveModel, runAgent, spent } from '../ai/gateway.js';
 import { enqueueAiJob } from '../ai/hooks.js';
 import type { Source } from '../ai/content.js';
@@ -760,7 +761,7 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
         agents.push({ agent: a, ...AGENT_DEFAULTS[a], label: agentLabel(ctx.locale, a), minScore: minScore(ai, a), enabled: ai.agents[a]?.enabled !== false, release: state, metric: run?.metrics[a] ?? null, model });
       }
       const usage = await ctx.db.query(
-        `SELECT agent, count(*)::int AS calls, coalesce(sum(cost_eur), 0)::float AS "costEur", coalesce(sum(input_tokens + output_tokens), 0)::int AS tokens
+        `SELECT agent, count(*)::int AS calls, coalesce(sum(cost_eur), 0)::float AS "costEur", coalesce(sum(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens), 0)::int AS tokens
            FROM ai_actions WHERE created_at >= date_trunc('month', $1::date) GROUP BY agent ORDER BY 3 DESC`,
         [ctx.today],
       );
@@ -774,6 +775,8 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
         agents,
         spent: await spent(ctx, null),
         usage: usage.rows,
+        // Comparison with the reference price list; reported, never taken over (priceCheck.ts).
+        priceCheck: checkPrices(ai, ctx.today),
         quality: await qualityInUse(ctx),
       };
     }, admin),
@@ -880,6 +883,7 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
       const r = await ctx.db.query(
         `SELECT a.id, a.agent, a.provider, a.model, a.local, a.status, a.input, a.output, a.sources, a.tools, a.warnings,
                 a.input_tokens AS "inputTokens", a.output_tokens AS "outputTokens", a.search_queries AS "searchQueries",
+                a.cache_read_tokens AS "cacheReadTokens", a.cache_write_tokens AS "cacheWriteTokens",
                 a.cost_eur AS "costEur", a.duration_ms AS "durationMs", a.error, a.created_at AS "createdAt",
                 i.number AS "ideaNumber", a.idea_id AS "ideaId", u.display_name AS "triggeredBy"
            FROM ai_actions a LEFT JOIN ideas i ON i.id = a.idea_id LEFT JOIN users u ON u.id = a.triggered_by
