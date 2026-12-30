@@ -284,5 +284,5 @@ Diese Punkte gehen nicht ohne echte Nutzer:innen, Kunden, bezahlte Dienste oder 
 10. **Anwaltliche Prüfung** der Rechtstexte (`server/templates/legal/`, `release-0/business/rechtstexte-externe.md`), der Muster-Betriebsvereinbarung und des AVV.
 11. **Test mit echten Systemen:** Entra ID oder Okta (Firmen-Login, SCIM), Teams und Slack, Jira, ServiceNow, Azure DevOps.
 12. **Zahlungsanbieter** auswählen und anbinden (Rechnungen sind bisher Entwürfe, die der Betreiber versendet).
-13. **Annahmen bestätigen**, die in den Umsetzungsständen als „Annahme“ markiert sind (z. B. Enterprise-Staffel und KI-Kontingente, Bereichszuordnung über Themenfeld und Organisationseinheit, Trefferband ±20 %).
+13. **Annahmen bestätigen**, die in den Umsetzungsständen als „Annahme“ markiert sind (z. B. Enterprise-Staffel und KI-Kontingente, Bereichszuordnung über Themenfeld und Organisationseinheit, Trefferband ±20 %), dazu die Zeitgrenzen der Oberfläche: Lesen 30 s, Schreiben 60 s, lange Vorgänge 10 min (`web/src/requestLimits.ts`).
 14. **Externer Verfügbarkeitsmonitor** für die Statusseite vor dem Marktstart.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
-import { ErrorBox, Field, Loading, useAction, useLoad } from '../components';
+import { ErrorBox, Field, Loading, loadError, useAction, useLoad, type LoadError } from '../components';
 import { formatDateTime, t } from '../i18n';
 
 // Audit log with filters, export, chain check and SIEM forwarding; login and session rules
@@ -53,7 +53,7 @@ export function AuditLog() {
   const [items, setItems] = useState<AuditEntry[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const verify = useAction();
   const [verified, setVerified] = useState<VerifyResult | null>(null);
 
@@ -68,7 +68,7 @@ export function AuditLog() {
       setNext(page.nextCursor);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('components.loadError'));
+      setError(loadError(e, () => load(f, cursor)));
     } finally {
       setLoading(false);
     }

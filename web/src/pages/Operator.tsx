@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api } from '../api';
-import { ErrorBox, Field, Loading, useAction, useLoad } from '../components';
+import { api, canRetry } from '../api';
+import { ErrorBox, Field, Loading, loadError, useAction, useLoad, type LoadError } from '../components';
 import { formatDateTime, formatEuro, formatNumber, labelMap, t } from '../i18n';
 import { COMPONENT_LABELS, STATE_LABELS } from './Status';
 import { OperatorBilling } from './OperatorBilling';
@@ -87,10 +87,11 @@ export interface OperatorMe {
 }
 
 export function Operator() {
-  const [state, setState] = useState<'loading' | 'off' | 'login' | 'password' | 'ready'>('loading');
+  const [state, setState] = useState<'loading' | 'off' | 'login' | 'password' | 'ready' | 'error'>('loading');
+  const [failure, setFailure] = useState<LoadError | null>(null);
   const [bootstrap, setBootstrap] = useState(false);
   const [me, setMe] = useState<OperatorMe | null>(null);
-  const check = useCallback(async () => {
+  const check = useCallback(async function load(): Promise<void> {
     try {
       const cfg = await api.get<{ enabled: boolean; bootstrap?: boolean }>('/api/operator/config');
       if (!cfg.enabled) return setState('off');
@@ -98,7 +99,12 @@ export function Operator() {
       const who = await api.get<OperatorMe>('/api/operator/me');
       setMe(who);
       setState(who.mustChangePassword ? 'password' : 'ready');
-    } catch {
+    } catch (e) {
+      // No answer does not mean logged out.
+      if (canRetry(e)) {
+        setFailure(loadError(e, load));
+        return setState('error');
+      }
       setState('login');
     }
   }, []);
@@ -108,6 +114,7 @@ export function Operator() {
     <main id="inhalt" className="stack operator-page">
       <h1>{t('saas.op.title')}</h1>
       {state === 'loading' && <Loading />}
+      {state === 'error' && <ErrorBox error={failure} />}
       {state === 'off' && <p>{t('saas.op.off')}</p>}
       {state === 'login' && <OperatorLogin bootstrap={bootstrap} onDone={check} />}
       {state === 'password' && <ChangePassword required onDone={check} />}

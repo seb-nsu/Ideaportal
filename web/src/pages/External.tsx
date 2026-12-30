@@ -84,6 +84,7 @@ function ModerationNote({ moderation }: { moderation: string | null }) {
 export function ExternalShell() {
   const { me } = useSession();
   const home = useLoad<Home>('/api/external/home');
+  const submitPage = home.error && !home.data ? <ErrorBox error={home.error} /> : <ExternalSubmit home={home.data} />;
   const logout = async () => {
     await api.post('/api/auth/logout');
     window.location.href = '/login';
@@ -109,7 +110,7 @@ export function ExternalShell() {
       <main id="inhalt" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<ExternalHome home={home} />} />
-          <Route path="/extern/einreichen/:challengeId" element={<ExternalSubmit home={home.data} />} />
+          <Route path="/extern/einreichen/:challengeId" element={submitPage} />
           <Route path="/extern/ideen/:id" element={<ExternalIdea />} />
           <Route path="/wuensche" element={<FeatureRequests />} />
           <Route path="*" element={<p>{t('app.notFound')}</p>} />
@@ -161,13 +162,14 @@ function ExternalHome({ home }: { home: ReturnType<typeof useLoad<Home>> }) {
   const ideas = useLoad<ExternalIdeaItem[]>('/api/external/ideas');
   const { data, error, loading, reload } = home;
   if (loading && !data) return <Loading />;
-  if (error || !data) return <ErrorBox error={error} />;
+  if (!data) return <ErrorBox error={error} />;
   if (!data.enabled) return <div className="alert info">{t('external.home.disabled')}</div>;
   const consentsOpen = (!!data.terms && !data.terms.accepted) || data.challenges.some((c) => c.consent && !c.consent.accepted);
   return (
     <div className="stack">
       <h1>{t('external.home.title')}</h1>
       <p className="muted">{t('external.home.intro')}</p>
+      <ErrorBox error={error} />
       <ConsentCard home={data} onDone={reload} />
       <section className="card" aria-labelledby="h-ext-challenges">
         <h2 id="h-ext-challenges">{t('external.home.challenges')}</h2>
@@ -335,7 +337,7 @@ function ExternalIdea() {
   const [answer, setAnswer] = useState('');
   const { busy, error: answerError, run } = useAction();
   if (loading && !d) return <Loading />;
-  if (error || !d) return <ErrorBox error={error} />;
+  if (!d || (error && !error.retry)) return <ErrorBox error={error} />;
   const submitted = (location.state as { submitted?: boolean } | null)?.submitted;
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -346,6 +348,7 @@ function ExternalIdea() {
   };
   return (
     <div className="stack">
+      <ErrorBox error={error} />
       {submitted && <div className="alert success" role="status">{d.moderation === 'pending' ? t('external.idea.thanksPending') : t('external.idea.thanks')}</div>}
       <p className="muted small" style={{ margin: 0 }}>
         #{d.number}{d.challenge && <> · {d.challenge.title}</>}{d.topic && <> · {d.topic}</>}

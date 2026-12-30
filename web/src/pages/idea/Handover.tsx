@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../api';
-import { ErrorBox, Field, Loading, useAction } from '../../components';
+import { ErrorBox, Field, Loading, loadError, useAction, type LoadError } from '../../components';
 import { formatDateTime, labelMap, t } from '../../i18n';
 
 // Handover of an approved idea to Jira, ServiceNow or Azure DevOps (R3-13 to R3-15) and the
@@ -43,20 +43,20 @@ interface Package {
 
 export function Handover({ ideaId, onChanged }: { ideaId: string; onChanged: () => void }) {
   const [view, setView] = useState<HandoverView | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const load = useCallback(async () => {
+  const [failure, setFailure] = useState<LoadError | null>(null);
+  const load = useCallback(async function again(): Promise<void> {
     try {
       setView(await api.get<HandoverView>(`/api/ideas/${ideaId}/handover`));
+      setFailure(null);
     } catch (err) {
-      setLoadError((err as Error).message);
+      setFailure(loadError(err, again));
     }
   }, [ideaId]);
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (loadError) return <ErrorBox error={loadError} />;
-  if (!view) return null;
+  if (!view) return <ErrorBox error={failure} />;
   if (!view.canManage && view.links.length === 0) return null;
   const reload = () => {
     void load();
@@ -147,13 +147,15 @@ function PackageCard({ ideaId, onChanged }: { ideaId: string; onChanged: () => v
   const [pkg, setPkg] = useState<Package | null | undefined>(undefined);
   const [editing, setEditing] = useState<Package | null>(null);
   const { busy, error, run } = useAction();
+  const [failure, setFailure] = useState<LoadError | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async function again(): Promise<void> {
     try {
       setPkg(await api.get<Package>(`/api/ideas/${ideaId}/package`));
+      setFailure(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setPkg(null);
-      else throw err;
+      else setFailure(loadError(err, again));
     }
   }, [ideaId]);
   useEffect(() => {
@@ -186,7 +188,7 @@ function PackageCard({ ideaId, onChanged }: { ideaId: string; onChanged: () => v
       <h2 id="h-package">{t('connectors.pkg.title')}</h2>
       <p className="small muted">{t('connectors.pkg.intro')}</p>
       <ErrorBox error={error} />
-      {pkg === undefined && <Loading />}
+      {pkg === undefined && (failure ? <ErrorBox error={failure} /> : <Loading />)}
       {pkg === null && <div><button className="primary" disabled={busy} onClick={generate}>{t('connectors.pkg.generate')}</button></div>}
       {pkg && !editing && (
         <>

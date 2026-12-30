@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
-import { ErrorBox, Field, Loading, useAction, useLoad } from '../components';
+import { ErrorBox, Field, Loading, RetryBox, useAction, useLoad } from '../components';
 import { formatDate, labelMap, t } from '../i18n';
 
 // Slack and Microsoft Teams as an additional notification channel (R3-16): the opt-in of
@@ -19,7 +19,7 @@ interface MyChat {
 }
 
 export function ChatPreferences() {
-  const { data, setData } = useLoad<MyChat>('/api/me/chat');
+  const { data, error: loadFailure, setData } = useLoad<MyChat>('/api/me/chat');
   const [channel, setChannel] = useState<MyChat['channel']>('off');
   const [muted, setMuted] = useState<string[]>([]);
   const [webhook, setWebhook] = useState('');
@@ -34,7 +34,7 @@ export function ChatPreferences() {
     setMuted(data.muted);
   }, [data]);
 
-  if (!data) return null;
+  if (!data) return <RetryBox error={loadFailure} />;
   const { available } = data;
   if (!available.slack && !available.teams) {
     return (

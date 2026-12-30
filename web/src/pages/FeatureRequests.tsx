@@ -70,11 +70,12 @@ export function FeatureRequests() {
   };
 
   if (loading && !data) return <Loading />;
-  if (error || !data) return <ErrorBox error={error} />;
+  if (!data) return <ErrorBox error={error} />;
   return (
     <div className="stack">
       <h1>{t('external.feature.title')}</h1>
       <p className="muted">{t('external.feature.intro')}</p>
+      <ErrorBox error={error} />
       {data.publicUrl && (
         <p className="small">
           {t('external.feature.publicPage')} <a href={data.publicUrl}>{data.publicUrl}</a>

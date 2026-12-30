@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api, type Criterion, type UserRef } from '../../api';
-import { ErrorBox, Field, Loading, UserPicker, useAction, useLoad } from '../../components';
+import { ErrorBox, Field, Loading, RetryBox, UserPicker, useAction, useLoad } from '../../components';
 import {
   EXPERIMENT_OUTCOME,
   HORIZON,
@@ -431,6 +431,7 @@ function DossierSection({ ideaId, s, canEdit, onDone }: { ideaId: string; s: Sec
       )}
       {showHistory && (
         <div id={`${id}-history`}>
+          <ErrorBox error={history.error} />
           {history.loading && !history.data ? <Loading /> : (
             <ol className="timeline">
               {(history.data ?? []).map((h) => (
@@ -526,10 +527,11 @@ interface ScorecardView {
 }
 
 export function Scorecard({ ideaId }: { ideaId: string }) {
-  const { data, reload } = useLoad<ScorecardView>(`/api/ideas/${ideaId}/scorecard`);
+  const { data, error: loadFailure, reload } = useLoad<ScorecardView>(`/api/ideas/${ideaId}/scorecard`);
   const { error, run } = useAction();
   const [open, setOpen] = useState(false);
-  if (!data || (!data.can.rate && !data.average)) return null;
+  if (!data) return <RetryBox error={loadFailure} />;
+  if (!data.can.rate && !data.average) return null;
   return (
     <section className="card" aria-labelledby="h-score">
       <h2 id="h-score">{t('elaboration.scorecard.title')}</h2>
@@ -612,12 +614,13 @@ interface Experiment {
 
 export function Experiments({ ideaId, onDone }: { ideaId: string; onDone: () => void }) {
   const { settings } = useSession();
-  const { data, reload } = useLoad<{ items: Experiment[]; can: { manage: boolean } }>(`/api/ideas/${ideaId}/experiments`);
+  const { data, error: loadFailure, reload } = useLoad<{ items: Experiment[]; can: { manage: boolean } }>(`/api/ideas/${ideaId}/experiments`);
   const [creating, setCreating] = useState(false);
   const empty = { hypothesis: '', smallestTest: '', metric: '', successCriteria: '', startsOn: settings.today, endsOn: '' };
   const [form, setForm] = useState(empty);
   const { busy, error, run } = useAction();
-  if (!data || (!data.can.manage && !data.items.length)) return null;
+  if (!data) return <RetryBox error={loadFailure} />;
+  if (!data.can.manage && !data.items.length) return null;
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (await run(() => api.post(`/api/ideas/${ideaId}/experiments`, form))) {
@@ -753,12 +756,12 @@ interface Review {
 }
 
 export function ImpactReview({ ideaId, onDone }: { ideaId: string; onDone: () => void }) {
-  const { data, reload } = useLoad<{ review: Review | null }>(`/api/ideas/${ideaId}/impact-review`);
+  const { data, error: loadFailure, reload } = useLoad<{ review: Review | null }>(`/api/ideas/${ideaId}/impact-review`);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ plan: '', actual: '', outcome: 'close', notes: '' });
   const { busy, error, run, setError } = useAction();
   const r = data?.review;
-  if (!r) return null;
+  if (!r) return <RetryBox error={loadFailure} />;
   const startEdit = () => {
     const str = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
     setForm({ plan: str(r.planValue), actual: str(r.actualValue), outcome: r.outcome ?? 'close', notes: r.notes ?? '' });
@@ -840,12 +843,13 @@ interface StoryView {
 }
 
 export function SuccessStory({ ideaId }: { ideaId: string }) {
-  const { data, reload } = useLoad<StoryView>(`/api/ideas/${ideaId}/success-story`);
+  const { data, error: loadFailure, reload } = useLoad<StoryView>(`/api/ideas/${ideaId}/success-story`);
   const [form, setForm] = useState<{ title: string; body: string } | null>(null);
   const [nameAuthors, setNameAuthors] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const { busy, error, run } = useAction();
-  if (!data || (!data.story && !data.can.edit)) return null;
+  if (!data) return <RetryBox error={loadFailure} />;
+  if (!data.story && !data.can.edit) return null;
   const s = data.story;
   const act = async (fn: () => Promise<unknown>, text: string) => {
     setMessage(null);

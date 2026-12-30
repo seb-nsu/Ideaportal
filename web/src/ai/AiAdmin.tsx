@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Dialog, ErrorBox, Field, Loading, useAction, useLoad } from '../components';
+import { Dialog, ErrorBox, Field, Loading, RetryBox, useAction, useLoad } from '../components';
 import { intlLocale, labelMap, t } from '../i18n';
 import { KIND_LABEL, SampleForm } from './AiPanel';
 import { QualityDashboard } from './QualityDashboard';
@@ -210,7 +210,7 @@ function ReleaseDialog({ agent, onClose, onDone }: { agent: AgentRow; onClose: (
 function AiLog() {
   const [agent, setAgent] = useState('');
   const [status, setStatus] = useState('');
-  const { data, loading } = useLoad<any[]>(`/api/admin/ai/log?limit=100${agent ? `&agent=${agent}` : ''}${status ? `&status=${status}` : ''}`);
+  const { data, error, loading } = useLoad<any[]>(`/api/admin/ai/log?limit=100${agent ? `&agent=${agent}` : ''}${status ? `&status=${status}` : ''}`);
   return (
     <div className="stack">
       <div className="row">
@@ -222,6 +222,7 @@ function AiLog() {
           {Object.entries(LOG_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
+      <ErrorBox error={error} />
       {loading && !data ? <Loading /> : (
         <div className="table-wrap" tabIndex={0}>
           <table>
@@ -273,8 +274,8 @@ const share = (part: number, n: number) => (n ? t('aiQuality.view.of', { pct: pc
 
 /** Quality view (Einstellungen › KI › Qualität, R2-44, R2-46): aggregated, never per person. */
 function QualityInUse() {
-  const { data, reload } = useLoad<QualityView>('/api/admin/ai/quality');
-  if (!data) return null;
+  const { data, error, reload } = useLoad<QualityView>('/api/admin/ai/quality');
+  if (!data) return <RetryBox error={error} />;
   const VERDICT = labelMap('aiQuality.sample', ['correct', 'minor', 'wrong'] as const);
   return (
     <div className="stack">

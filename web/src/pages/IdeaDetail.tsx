@@ -86,7 +86,7 @@ export function IdeaDetail() {
   const { data, error, loading, reload } = useLoad<Detail>(`/api/ideas/${id}`);
   const { me } = useSession();
   if (loading && !data) return <Loading />;
-  if (error || !data) return <ErrorBox error={error ?? t('ideaDetail.notFound')} />;
+  if (!data || (error && !error.retry)) return <ErrorBox error={error ?? t('ideaDetail.notFound')} />;
   const d = data;
   const justSubmitted = (location.state as { submitted?: boolean } | null)?.submitted && d.status === 'submitted';
   const hasSteckbrief = WITH_STECKBRIEF.includes(d.status);
@@ -97,6 +97,7 @@ export function IdeaDetail() {
 
   return (
     <div className="stack">
+      <ErrorBox error={error} />
       {justSubmitted && (
         <div className="alert success" role="status">
           {t('ideaDetail.thanks', { date: formatDate(d.deadline?.dueOn) })}

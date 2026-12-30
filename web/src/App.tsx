@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { ApiError, api, type Me, type PublicSettings } from './api';
-import { Loading } from './components';
+import { ApiError, api, canRetry, type Me, type PublicSettings } from './api';
+import { ErrorBox, Loading, loadError, type LoadError } from './components';
 import { Account } from './pages/Account';
 import { AiProofs } from './pages/AiProofs';
 import { AiTransparency } from './pages/AiTransparency';
@@ -49,13 +49,14 @@ const isPublic = (path: string) => PUBLIC.includes(path) || path.startsWith('/be
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [state, setState] = useState<'loading' | 'anon' | 'mfa' | 'mfa-setup' | 'ready'>('loading');
+  const [state, setState] = useState<'loading' | 'anon' | 'mfa' | 'mfa-setup' | 'ready' | 'error'>('loading');
+  const [failure, setFailure] = useState<LoadError | null>(null);
   const location = useLocation();
   // Re-render on a language change, e.g. from the switch on the public pages (R3-22).
   const [locale, setLocaleState] = useState(getLocale());
   useEffect(() => onLocaleChange(setLocaleState), []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async function load(): Promise<void> {
     try {
       const me = await api.get<Me>('/api/me');
       // The person's language wins over the browser's (R2-50).
@@ -71,6 +72,11 @@ export function App() {
       setState('ready');
     } catch (e) {
       if (e instanceof ApiError && e.status === 401 && e.code === 'MFA_REQUIRED') return setState('mfa');
+      // No answer does not mean logged out: a running session keeps its page (and open forms).
+      if (canRetry(e)) {
+        setFailure(loadError(e, load));
+        return setState((s) => (s === 'ready' ? s : 'error'));
+      }
       setSession(null);
       setState('anon');
     }
@@ -100,6 +106,7 @@ export function App() {
     );
   }
   if (state === 'loading') return <main><Loading /></main>;
+  if (state === 'error') return <main><ErrorBox error={failure} /></main>;
   if (state === 'anon' && location.pathname === '/') return <Landing key={locale} onLoggedIn={refresh} />;
   if (state === 'anon') return <Navigate to={`/login?weiter=${encodeURIComponent(location.pathname)}`} replace />;
   if (state === 'mfa') return <MfaChallenge onDone={refresh} />;

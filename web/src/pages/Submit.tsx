@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api, type CustomField, type UserRef } from '../api';
-import { Dialog, ErrorBox, Field, UserPicker, useAction, useLoad } from '../components';
+import { Dialog, ErrorBox, Field, Loading, UserPicker, loadError, useAction, useLoad, type LoadError } from '../components';
 import { STATUS_SHORT } from '../labels';
 import { t } from '../i18n';
 import { useSession } from '../session';
@@ -74,7 +74,9 @@ export function Submit() {
   const [teamMembers, setTeamMembers] = useState<UserRef[]>([]);
   const [member, setMember] = useState<UserRef | null>(null);
 
-  useEffect(() => {
+  const [draftError, setDraftError] = useState<LoadError | null>(null);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const loadDraft = useCallback(async function load(): Promise<void> {
     if (!id) return;
     type Loaded = Omit<Form, 'customValues' | 'teamName'> & {
       status: string;
@@ -83,14 +85,20 @@ export function Submit() {
       teamName?: string | null;
       originalText?: string | null;
     };
-    api.get<Loaded>(`/api/ideas/${id}`).then((d) => {
+    try {
+      const d = await api.get<Loaded>(`/api/ideas/${id}`);
       if (d.status !== 'draft') return navigate(`/ideen/${id}`, { replace: true });
       const customValues = Object.fromEntries((d.challengeValues ?? []).map((v) => [v.id, String(v.value)]));
       setForm({ ...EMPTY, ...d, topic: d.topic ?? '', challengeId: d.challenge?.id ?? '', customValues, teamName: d.teamName ?? '' });
       setIsTeam(!!d.teamName);
       setOriginalText(d.originalText ?? null);
-    });
+      setDraftError(null);
+      setLoadedId(id);
+    } catch (e) {
+      setDraftError(loadError(e, load));
+    }
   }, [id, navigate]);
+  useEffect(() => void loadDraft(), [loadDraft]);
 
   useEffect(() => {
     const text = `${form.title} ${form.problem}`.trim();
@@ -182,6 +190,8 @@ export function Submit() {
   const activeChallenges = challenges.data?.filter((c) => (c.active && c.acceptsIdeas !== false) || c.id === form.challengeId) ?? [];
   const steps = [t('submit.step.problem'), t('submit.step.idea'), t('submit.step.classify'), t('submit.step.review')];
 
+  // Until the stored draft is here, an empty form would overwrite it on saving.
+  if (id && loadedId !== id) return draftError ? <ErrorBox error={draftError} /> : <Loading />;
   return (
     <div className="layout-detail layout-submit">
       <div className="stack">

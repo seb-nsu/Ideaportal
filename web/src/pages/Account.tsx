@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type UserRef } from '../api';
-import { ErrorBox, Field, Loading, UserPicker, useAction, useLoad } from '../components';
+import { ErrorBox, Field, Loading, RetryBox, UserPicker, useAction, useLoad } from '../components';
 import { ROLES } from '../labels';
 import { formatDate, getLocale, labelMap, setLocale, t, tn, type Locale } from '../i18n';
 import { isStaff, useSession } from '../session';
@@ -108,7 +108,7 @@ function Language() {
 
 function Absences() {
   const { settings } = useSession();
-  const { data, loading, reload } = useLoad<Absence[]>('/api/me/absences');
+  const { data, error: loadFailure, loading, reload } = useLoad<Absence[]>('/api/me/absences');
   const [deputy, setDeputy] = useState<UserRef | null>(null);
   const [startsOn, setStartsOn] = useState(settings.today);
   const [endsOn, setEndsOn] = useState('');
@@ -133,6 +133,7 @@ function Absences() {
       <h2 id="h-absence">{t('account.absence.title')}</h2>
       <p className="small muted">{t('account.absence.intro')}</p>
       <ErrorBox error={error} />
+      <ErrorBox error={loadFailure} />
       {loading && !data ? <Loading /> : (
         data && data.length > 0 && (
           <ul className="idea-list">
@@ -171,7 +172,7 @@ function Absences() {
 }
 
 function Preferences() {
-  const { data } = useLoad<{ notifyEmail: string; muted: string[] }>('/api/me/preferences');
+  const { data, error: loadFailure } = useLoad<{ notifyEmail: string; muted: string[] }>('/api/me/preferences');
   const [notifyEmail, setNotifyEmail] = useState('immediate');
   const [muted, setMuted] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
@@ -189,6 +190,15 @@ function Preferences() {
   };
   const toggle = (c: string, on: boolean) => setMuted((m) => (on ? m.filter((x) => x !== c) : [...m, c]));
 
+  // Without the stored values the form would show defaults, and saving would overwrite the real ones.
+  if (!data) {
+    return (
+      <section className="card" aria-labelledby="h-prefs">
+        <h2 id="h-prefs">{t('account.prefs.title')}</h2>
+        {loadFailure ? <ErrorBox error={loadFailure} /> : <Loading />}
+      </section>
+    );
+  }
   return (
     <section className="card" aria-labelledby="h-prefs">
       <h2 id="h-prefs">{t('account.prefs.title')}</h2>
@@ -224,10 +234,10 @@ function Preferences() {
 
 // Recognition (R2-38): naming on the success page can be switched off; badge and certificates.
 function Recognition() {
-  const { data, setData } = useLoad<{ showOnSuccessPage: boolean; implementedIdeas: number; stories: { id: string; title: string }[] }>('/api/me/recognition');
+  const { data, error: loadFailure, setData } = useLoad<{ showOnSuccessPage: boolean; implementedIdeas: number; stories: { id: string; title: string }[] }>('/api/me/recognition');
   const { busy, error, run } = useAction();
   const [saved, setSaved] = useState(false);
-  if (!data) return null;
+  if (!data) return <RetryBox error={loadFailure} />;
   const toggle = async (show: boolean) => {
     setSaved(false);
     const r = await run(() => api.put<typeof data>('/api/me/recognition', { showOnSuccessPage: show }));

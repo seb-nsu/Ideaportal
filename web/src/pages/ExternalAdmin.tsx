@@ -212,7 +212,7 @@ export function ExternalAdmin() {
     if (data) setForm(data.settings);
   }, [data]);
   if (loading && !data) return <Loading />;
-  if (error || !data || !form) return <ErrorBox error={error} />;
+  if (!data || !form) return <ErrorBox error={error} />;
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (await run(() => api.put('/api/admin/external', form))) await reload();
@@ -221,6 +221,7 @@ export function ExternalAdmin() {
     <div className="stack">
       <h1>{t('external.admin.title')}</h1>
       <p className="muted">{t('external.admin.intro')}</p>
+      <ErrorBox error={error} />
       <p className="alert warn small">{t('external.admin.legalHint')}</p>
       <section className="card" aria-labelledby="h-ext-settings">
         <h2 id="h-ext-settings">{t('external.admin.settings')}</h2>
