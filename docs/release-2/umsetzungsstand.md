@@ -85,7 +85,7 @@ Bewusst nicht übernommen: Preisfindung (Van Westendorp), Angebotspaket mit Bonu
 - Die KI entscheidet nichts und lehnt nichts ab. Sie schlägt vor; Menschen übernehmen per Klick.
 - Vertrauliche Ideen und Texte, die nach einer Meldung aussehen, gehen nur an einen Anbieter mit Hosting „eigene Infrastruktur“. Für das Modell „vertraulich“ lässt die Einstellung nichts anderes zu.
 - Kostenlimit je Idee und je Monat; Websuche mit eigenem Monatslimit.
-- Bei Anthropic-Modellen (Opus 5.5, Opus 5, Sonnet 5.5, Fable 5.1) ist die serverseitige Ausweichlösung des Anbieters eingeschaltet: Ist das Modell überlastet, antwortet ein gleichwertiges Modell. Das Protokoll zeigt, welches Modell geantwortet hat.
+- Bei Anthropic-Modellen (Opus 5.6, Opus 5.5, Opus 5, Sonnet 5.6, Sonnet 5.5, Fable 5.1; nicht bei Haiku) ist die serverseitige Ausweichlösung des Anbieters eingeschaltet: Ist das Modell überlastet, antwortet ein gleichwertiges Modell. Das Protokoll zeigt, welches Modell geantwortet hat.
 
 ## Offen
 
