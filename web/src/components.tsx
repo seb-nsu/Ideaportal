@@ -1,25 +1,55 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ApiError, api, type Deadline, type IdeaListItem, type UserRef } from './api';
+import { ApiError, api, canRetry, type Deadline, type IdeaListItem, type UserRef } from './api';
 import { LIGHT, STATUS_SHORT, formatDate } from './labels';
 import { t, tn } from './i18n';
 
+/** Failed reading request; `retry` is set when loading again can help. ErrorBox shows the button for it. */
+export interface LoadError {
+  message: string;
+  retry?: () => Promise<void>;
+}
+
+/** Only for reading requests: a writing request must never get a `retry`. */
+export function loadError(e: unknown, retry: () => Promise<void>): LoadError {
+  return { message: e instanceof Error ? e.message : t('components.loadError'), ...(canRetry(e) ? { retry } : {}) };
+}
+
 export function useLoad<T>(url: string | null) {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const [loading, setLoading] = useState(true);
-  const reload = useCallback(async () => {
-    if (!url) return;
-    setLoading(true);
-    try {
-      setData(await api.get<T>(url));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('components.loadError'));
-    } finally {
+  // An answer is outdated once a newer one is there or the page wants another address: a request may
+  // still run into its time limit after that. Waiting for the newest only would starve pages that poll.
+  const seq = useRef({ started: 0, done: 0, url });
+  const loadedUrl = useRef<string | null>(null);
+  const reload = useCallback(
+    async function load(): Promise<void> {
+      if (!url) return;
+      const current = ++seq.current.started;
+      seq.current.url = url;
+      const outdated = () => {
+        if (seq.current.url !== url || current < seq.current.done) return true;
+        seq.current.done = current;
+        return false;
+      };
+      setLoading(true);
+      try {
+        const next = await api.get<T>(url);
+        if (outdated()) return;
+        loadedUrl.current = url;
+        setData(next);
+        setError(null);
+      } catch (e) {
+        if (outdated()) return;
+        // Data of the same address stays (with open forms), data of another one would be wrong here.
+        if (loadedUrl.current !== url) setData(null);
+        setError(loadError(e, load));
+      }
       setLoading(false);
-    }
-  }, [url]);
+    },
+    [url],
+  );
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -34,44 +64,57 @@ export function usePaged<T, X = Record<string, never>>(url: string | null, limit
   const [items, setItems] = useState<T[] | null>(null);
   const [extra, setExtra] = useState<X | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Only the latest list counts (no page polls here), and further pages only for the list they belong to.
+  const latest = useRef(0);
   const withPage = useCallback(
     (cursor?: string) => (url ? `${url}${url.includes('?') ? '&' : '?'}limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}` : null),
     [url, limit],
   );
-  const reload = useCallback(async () => {
-    const u = withPage();
-    if (!u) return;
-    setLoading(true);
-    try {
-      const page = await api.get<{ items: T[]; nextCursor: string | null } & X>(u);
-      setItems(page.items);
-      setNext(page.nextCursor);
-      setExtra(page);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('components.loadError'));
-    } finally {
-      setLoading(false);
-    }
-  }, [withPage]);
-  const loadMore = useCallback(async () => {
-    const u = next ? withPage(next) : null;
-    if (!u) return;
-    setLoadingMore(true);
-    try {
-      const page = await api.get<{ items: T[]; nextCursor: string | null } & X>(u);
-      setItems((prev) => [...(prev ?? []), ...page.items]);
-      setNext(page.nextCursor);
-      setExtra(page);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('components.loadError'));
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [next, withPage]);
+  const reload = useCallback(
+    async function load(): Promise<void> {
+      const u = withPage();
+      if (!u) return;
+      const current = ++latest.current;
+      setLoading(true);
+      try {
+        const page = await api.get<{ items: T[]; nextCursor: string | null } & X>(u);
+        if (current !== latest.current) return;
+        setItems(page.items);
+        setNext(page.nextCursor);
+        setExtra(page);
+        setError(null);
+      } catch (e) {
+        if (current === latest.current) setError(loadError(e, load));
+      } finally {
+        if (current === latest.current) setLoading(false);
+      }
+    },
+    [withPage],
+  );
+  const loadMore = useCallback(
+    async function more(): Promise<void> {
+      const u = next ? withPage(next) : null;
+      if (!u) return;
+      const current = latest.current;
+      setLoadingMore(true);
+      try {
+        const page = await api.get<{ items: T[]; nextCursor: string | null } & X>(u);
+        if (current !== latest.current) return;
+        setItems((prev) => [...(prev ?? []), ...page.items]);
+        setNext(page.nextCursor);
+        setExtra(page);
+        setError(null);
+      } catch (e) {
+        if (current === latest.current) setError(loadError(e, more));
+      } finally {
+        setLoadingMore(false);
+      }
+    },
+    [next, withPage],
+  );
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -109,13 +152,40 @@ export function useAction() {
   return { busy, error, run, setError };
 }
 
-export function ErrorBox({ error }: { error: { message: string } | string | null | undefined }) {
+/** Error message; failed reading requests (LoadError) bring their own "load again" button. */
+export function ErrorBox({ error }: { error: LoadError | string | null | undefined }) {
+  const [busy, setBusy] = useState(false);
   if (!error) return null;
+  const { message, retry } = typeof error === 'string' ? { message: error, retry: undefined } : error;
+  const again = async () => {
+    setBusy(true);
+    try {
+      await retry?.();
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="alert error" role="alert">
-      {typeof error === 'string' ? error : error.message}
+      {message}
+      {retry && (
+        <>
+          {' '}
+          <button type="button" onClick={again} disabled={busy} aria-busy={busy}>
+            {t('components.reload')}
+          </button>
+        </>
+      )}
     </div>
   );
+}
+
+/**
+ * For cards that hide when a person has no access: shows the error only when loading again can help,
+ * so a 403 or 404 still hides the card.
+ */
+export function RetryBox({ error }: { error: LoadError | null }) {
+  return error?.retry ? <ErrorBox error={error} /> : null;
 }
 
 /** Milliseconds after which a running request gets the "takes longer" notice (state coverage, review 12/2026). */

@@ -145,7 +145,7 @@ describe('data hooks', () => {
   function Loader({ url }: { url: string }) {
     const { data, error, loading } = useLoad<{ name: string }>(url);
     if (loading) return <p>loading</p>;
-    return <p>{error ? `error:${error}` : `data:${data?.name}`}</p>;
+    return <p>{error ? `error:${error.message}` : `data:${data?.name}`}</p>;
   }
 
   it('useLoad loads data and shows server errors', async () => {

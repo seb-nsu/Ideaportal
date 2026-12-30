@@ -140,7 +140,7 @@ export function Steckbrief() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0} className="stack steckbrief-panel">
         <p className="muted small" style={{ margin: 0 }}>{TAB_INTRO[tab]}</p>
         {overview.error && <ErrorBox error={overview.error} />}
-        {!ov ? <Loading /> : <TabContent tab={tab} ideaId={d.id} status={d.status} ov={ov} onChanged={refresh} />}
+        {!ov ? !overview.error && <Loading /> : <TabContent tab={tab} ideaId={d.id} status={d.status} ov={ov} onChanged={refresh} />}
       </div>
       <FirstStart screen="steckbrief" enabled={isPatron || me.user.roles.includes('mentor')} />
     </div>

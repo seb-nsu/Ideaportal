@@ -229,16 +229,7 @@ function Overrides({ tenant, onClose }: { tenant: TenantRow; onClose: () => void
     const reason = window.prompt(t('ent.overrides.removeReason'));
     if (!reason) return;
     if (
-      await run(() =>
-        fetch(`/api/operator/tenants/${tenant.id}/overrides/${key}`, {
-          method: 'DELETE',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ reason }),
-        }).then(async (r) => {
-          if (!r.ok) throw new Error((await r.json()).error);
-        }),
-      )
+      await run(() => api.del(`/api/operator/tenants/${tenant.id}/overrides/${key}`, { reason }))
     )
       await reload();
   };

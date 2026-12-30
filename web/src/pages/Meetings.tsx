@@ -248,7 +248,7 @@ export function MeetingDetail() {
 }
 
 function AddIdea({ meetingId, present, onDone }: { meetingId: string; present: string[]; onDone: () => void }) {
-  const { data } = useLoad<IdeaListItem[]>('/api/ideas?scope=all&status=elaboration&sort=updated');
+  const { data, error: loadFailure } = useLoad<IdeaListItem[]>('/api/ideas?scope=all&status=elaboration&sort=updated');
   const [ideaId, setIdeaId] = useState('');
   const { busy, error, run } = useAction();
   const candidates = (data ?? []).filter((i) => !present.includes(i.id));
@@ -263,7 +263,8 @@ function AddIdea({ meetingId, present, onDone }: { meetingId: string; present: s
     <form className="card" onSubmit={add} aria-labelledby="h-add-idea">
       <h2 id="h-add-idea">{t('meetings.add.title')}</h2>
       <ErrorBox error={error} />
-      {candidates.length === 0 ? <p className="muted">{t('meetings.add.empty')}</p> : (
+      <ErrorBox error={loadFailure} />
+      {candidates.length === 0 && loadFailure ? null : candidates.length === 0 ? <p className="muted">{t('meetings.add.empty')}</p> : (
         <>
           <Field id="add-idea" label={t('meetings.add.label')}>
             <select id="add-idea" value={ideaId} onChange={(e) => setIdeaId(e.target.value)} required>

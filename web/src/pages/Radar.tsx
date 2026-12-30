@@ -406,7 +406,7 @@ function TrendHints() {
 }
 
 function Sponsors({ canEdit }: { canEdit: boolean }) {
-  const { data, reload } = useLoad<{ topic: string; sponsors: UserRef[] }[]>('/api/radar/sponsors');
+  const { data, error: loadFailure, reload } = useLoad<{ topic: string; sponsors: UserRef[] }[]>('/api/radar/sponsors');
   const [picked, setPicked] = useState<Record<string, UserRef | null>>({});
   const { busy, error, run } = useAction();
   const save = async (topic: string, ids: string[]) => {
@@ -415,7 +415,7 @@ function Sponsors({ canEdit }: { canEdit: boolean }) {
       await reload();
     }
   };
-  if (!data) return <Loading />;
+  if (!data) return loadFailure ? <ErrorBox error={loadFailure} /> : <Loading />;
   return (
     <section className="card stack" aria-labelledby="h-sponsors">
       <h2 id="h-sponsors">{t('radar.sponsors.title')}</h2>

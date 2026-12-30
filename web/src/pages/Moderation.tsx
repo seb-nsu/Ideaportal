@@ -72,11 +72,12 @@ export function Moderation() {
     if (await run(() => api.post(url, { action }))) await reload();
   };
   if (loading && !data) return <Loading />;
-  if (error || !data) return <ErrorBox error={error} />;
+  if (!data) return <ErrorBox error={error} />;
   return (
     <div className="stack">
       <h1>{t('external.moderation.title')}</h1>
       <p className="muted">{t('external.moderation.intro')}</p>
+      <ErrorBox error={error} />
       <ErrorBox error={actionError} />
       <section className="card" aria-labelledby="h-pending">
         <h2 id="h-pending">{t('external.moderation.pending', { n: data.pending.length })}</h2>

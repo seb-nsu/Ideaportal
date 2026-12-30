@@ -1,4 +1,5 @@
 import { getLocale, t } from './i18n';
+import { limitFor } from './requestLimits';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public details?: unknown) {
@@ -6,15 +7,45 @@ export class ApiError extends Error {
   }
 }
 
+/** No usable answer: status 0 (time limit, no connection) or the status of an answer that is not JSON (e.g. from a proxy). */
+function noAnswer(method: string, status: number, code: 'TIMEOUT' | 'NETWORK' | 'BAD_RESPONSE'): ApiError {
+  const what = code === 'TIMEOUT' ? t('components.timeout') : code === 'NETWORK' ? t('components.network') : t('components.badResponse');
+  // The server may have carried out a writing request without the answer reaching us. So say that and never repeat it here.
+  return new ApiError(status, `${what} ${method === 'GET' ? t('components.tryAgain') : t('components.writeUnclear')}`, code);
+}
+
+/** True when loading again can help: no answer, overload or a server error; not for 403, 404 and the like. */
+export function canRetry(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return true;
+  return e.code === 'BAD_RESPONSE' || e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500;
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    credentials: 'same-origin',
-    headers: { 'accept-language': getLocale(), ...(body === undefined ? { 'x-requested-with': 'fetch' } : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  // The limit covers the whole answer, including its body.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), limitFor(method, url));
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: { 'accept-language': getLocale(), ...(body === undefined ? { 'x-requested-with': 'fetch' } : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.signal,
+    });
+    text = await res.text();
+  } catch {
+    throw noAnswer(method, 0, abort.signal.aborted ? 'TIMEOUT' : 'NETWORK');
+  } finally {
+    clearTimeout(timer);
+  }
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    throw noAnswer(method, res.status, 'BAD_RESPONSE');
+  }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? t('components.unknownError'), data?.code, data?.details);
   return data as T;
 }
@@ -24,7 +55,7 @@ export const api = {
   post: <T = { ok: boolean }>(url: string, body?: unknown) => request<T>('POST', url, body),
   patch: <T = { ok: boolean }>(url: string, body?: unknown) => request<T>('PATCH', url, body),
   put: <T = unknown>(url: string, body?: unknown) => request<T>('PUT', url, body),
-  del: <T = { ok: boolean }>(url: string) => request<T>('DELETE', url),
+  del: <T = { ok: boolean }>(url: string, body?: unknown) => request<T>('DELETE', url, body),
 };
 
 export type Role = 'submitter' | 'mentor' | 'triage' | 'committee' | 'lead' | 'implementer' | 'admin' | 'works_council' | 'controlling' | 'external' | 'user_admin';

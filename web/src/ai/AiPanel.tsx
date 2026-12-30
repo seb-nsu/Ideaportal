@@ -641,7 +641,7 @@ export function AiPanel({ ideaId }: { ideaId: string }) {
     track(fresh.map((r) => ({ kind: r.kind, event: 'view' as const })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
-  if (error && /sehen|Berechtigung|permission/i.test(error)) return null;
+  if (error && /sehen|Berechtigung|permission/i.test(error.message)) return null;
   const onToggle = (r: AiResult) => (e: SyntheticEvent<HTMLDetailsElement>) => {
     if (!e.currentTarget.open || DEFAULT_OPEN.includes(r.kind) || counted.has(`open:${r.id}`)) return;
     counted.add(`open:${r.id}`);

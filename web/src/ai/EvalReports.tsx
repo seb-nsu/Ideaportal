@@ -168,7 +168,7 @@ function RunDetails({ run }: { run: Run }) {
 
 /** Evaluation runs with delta, regressions and downloads. Lives inside the settings form, so no own form. */
 export function EvalReports() {
-  const { data, reload } = useLoad<Run[]>('/api/admin/ai/evals');
+  const { data, error, reload } = useLoad<Run[]>('/api/admin/ai/evals');
   const start = useAction();
   const running = data?.some((r) => r.status === 'running');
   useEffect(() => {
@@ -192,6 +192,7 @@ export function EvalReports() {
         <span className="small muted">{t('aiAdmin.eval.hint')}</span>
       </div>
       <ErrorBox error={start.error} />
+      <ErrorBox error={error} />
       {data?.slice(0, 5).map((r, i) => (
         <details key={r.id} open={i === 0}>
           <summary>
@@ -213,7 +214,7 @@ export function EvalReports() {
 
 /** Settings of the quality check and the fallback model (own form, outside the settings form). */
 export function EvalSettings({ onSaved }: { onSaved: (q: QualitySettings) => void }) {
-  const { data, loading } = useLoad<QualitySettings>('/api/admin/ai/quality-settings');
+  const { data, error, loading } = useLoad<QualitySettings>('/api/admin/ai/quality-settings');
   const [q, setQ] = useState<QualitySettings | null>(null);
   const [saved, setSaved] = useState(false);
   const save = useAction();
@@ -221,7 +222,7 @@ export function EvalSettings({ onSaved }: { onSaved: (q: QualitySettings) => voi
     if (data) setQ(data);
   }, [data]);
   if (loading && !q) return <Loading />;
-  if (!q) return null;
+  if (!q) return <ErrorBox error={error} />;
   const judge = (patch: Partial<QualitySettings['evals']['judge']>) => setQ({ ...q, evals: { ...q.evals, judge: { ...q.evals.judge, ...patch } } });
   const submit = async (e: FormEvent) => {
     e.preventDefault();

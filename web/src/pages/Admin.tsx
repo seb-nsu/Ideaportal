@@ -543,7 +543,7 @@ function DataTab() {
 }
 
 function JoinLink() {
-  const { data, reload } = useLoad<{ code: string | null }>('/api/admin/join-link');
+  const { data, error: loadFailure, reload } = useLoad<{ code: string | null }>('/api/admin/join-link');
   const { busy, error, run } = useAction();
   const [copied, setCopied] = useState(false);
   const link = data?.code ? `${window.location.origin}/beitreten/${data.code}` : null;
@@ -564,7 +564,8 @@ function JoinLink() {
       <h2 id="h-join">{t('admin.join.title')}</h2>
       <p className="small muted">{t('admin.join.hint')}</p>
       <ErrorBox error={error} />
-      {!data ? <Loading /> : link ? (
+      <ErrorBox error={loadFailure} />
+      {!data ? !loadFailure && <Loading /> : link ? (
         <>
           <div className="row">
             <input type="text" readOnly value={link} aria-label={t('admin.join.title')} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 220 }} />
