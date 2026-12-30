@@ -18,7 +18,7 @@ As of 13 Oct 2026, version 0.4.0. This document describes how code is checked, t
 | Library tests | `ratelimit`, `pdf`, `importer`, `attachments`, `boundary` | `server/test/lib-units.test.ts` |
 | CI | Static checks, secret scan, tests, image, Trivy, SBOM, smoke, browser and load test | `.github/workflows/ci.yml` |
 | CodeQL | Static code analysis, weekly, on push to `main` and on pull requests with changes to code or dependencies | `.github/workflows/codeql.yml` |
-| Dependencies | Dependabot, npm weekly, GitHub Actions and Docker monthly, minor and patch grouped | `.github/dependabot.yml` |
+| Dependencies | Dependabot, npm, GitHub Actions and Docker monthly, minor and patch grouped | `.github/dependabot.yml` |
 | Release | Tag `v*.*.*` → image in ghcr.io, signature, SBOM, GitHub release | `.github/workflows/release.yml` |
 | Version | `GET /api/version` with version and commit | `server/src/lib/version.ts`, `Dockerfile` |
 | Deploy | Render only deploys after a green CI | `render.yaml` (`autoDeployTrigger: checksPass`) |
@@ -135,7 +135,7 @@ Migrations only run forwards. There are no down migrations because they are rare
 
 ## Supply chain
 
-- **Dependabot** (`.github/dependabot.yml`): npm (root, `server/`, `web/`, `e2e/`) every Monday, GitHub Actions and Docker once a month. Security updates arrive immediately regardless. Minor and patch come grouped in one pull request, major updates individually. Node.js major in the Docker image deliberately excluded.
+- **Dependabot** (`.github/dependabot.yml`): npm (root, `server/`, `web/`, `e2e/`), GitHub Actions and Docker once a month. Security updates arrive immediately regardless. Minor and patch come grouped in one pull request, major updates individually. Node.js major in the Docker image deliberately excluded.
 - **CodeQL** (`.github/workflows/codeql.yml`): `javascript-typescript`, queries `security-extended`, on push to `main`, on Mondays and on pull requests to `main` that change `server/`, `web/`, `package.json` or `package-lock.json`. Pure documentation changes do not trigger CodeQL.
 - **SBOM**: CycloneDX JSON of the image (Syft via `anchore/sbom-action`); in CI as an artefact, at release as a file on the GitHub release and as a signed attestation on the image.
 - **Signature**: cosign keyless (Sigstore, OIDC from GitHub Actions). Verify:
